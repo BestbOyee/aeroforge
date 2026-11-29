@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { Minus, Plus, RotateCcw } from 'lucide-react';
 import type {
   Application,
   CanvasSource,
@@ -10,7 +11,12 @@ import type {
   Text,
   Texture,
 } from 'pixi.js';
-import { cpColor, TUNNEL_FIELD_BOUNDS } from '@/engine/aero/field';
+import {
+  cpColor,
+  TUNNEL_FIELD_BOUNDS,
+  TUNNEL_FIELD_COLS,
+  TUNNEL_FIELD_ROWS,
+} from '@/engine/aero/field';
 import type { PanelSolution } from '@/engine/aero/panel';
 import type { TunnelDerivedResponse } from '@/workers/tunnelWorker';
 import type { Vec2 } from '@/engine/types';
@@ -80,6 +86,7 @@ interface Latest {
 
 interface HandlePositions {
   alpha?: Vec2;
+  alphaRingRadius?: number;
   cg?: Vec2;
   flap?: Vec2;
 }
@@ -95,6 +102,21 @@ export interface WindTunnelStageProps extends Latest {
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+/** Explicit polygon so small screen-space handles stay round instead of tessellating to diamonds. */
+function circlePoints(
+  cx: number,
+  cy: number,
+  radius: number,
+  segments = 28
+): number[] {
+  const points: number[] = [];
+  for (let i = 0; i < segments; i += 1) {
+    const angle = (i / segments) * Math.PI * 2;
+    points.push(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+  }
+  return points;
 }
 
 function bodyToWorld(point: Vec2, alphaRad: number): Vec2 {
@@ -195,6 +217,13 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
     fps: 0,
     resolution: 1,
   });
+  const [field, setField] = useState<{
+    status: 'idle' | 'loading' | 'ready' | 'failed';
+    cols: number;
+    rows: number;
+    minCp: number;
+    maxCp: number;
+  }>({ status: 'idle', cols: 0, rows: 0, minCp: 0, maxCp: 0 });
 
   const viewRef = useRef<ViewState>({ zoom: 1, panX: 0, panY: 0 });
   const baseScaleRef = useRef(180);
@@ -207,6 +236,9 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
   });
   const drawRef = useRef<(() => void) | null>(null);
   const sendRef = useRef<(() => void) | null>(null);
+  const viewActionRef = useRef<(action: 'in' | 'out' | 'reset') => void>(
+    () => {}
+  );
 
   latestRef.current = {
     solution: props.solution,
@@ -273,6 +305,7 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
     let phase = 0;
     let derived: TunnelDerivedResponse | null = null;
     let requestCounter = 0;
+    let fieldTimer = 0;
     const cleanups: Array<() => void> = [];
 
     const boot = async () => {
@@ -315,7 +348,7 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
         const liftLabel = makeLabel(PIXI, 'L', 0x46e3c2);
         const dragLabel = makeLabel(PIXI, 'D', 0xffc266);
         const cpLabel = makeLabel(PIXI, 'CP', 0x6fb2ff);
-        const cgLabel = makeLabel(PIXI, 'CG', 0xffc266);
+        const cgLabel = makeLabel(PIXI, 'CG', 0xff8fab);
         const alphaLabel = makeLabel(PIXI, 'α', 0x46e3c2);
 
         for (const label of [liftLabel, dragLabel, cpLabel, cgLabel, alphaLabel]) {
@@ -323,7 +356,7 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
           label.visible = false;
         }
 
-        fieldSprite.alpha = 0.92;
+        fieldSprite.alpha = 0.96;
         world.addChild(
           grid,
           fieldSprite,
@@ -374,6 +407,11 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
 
         const width = () => instance.screen.width;
         const height = () => instance.screen.height;
+        const coarse = window.matchMedia('(pointer: coarse)').matches;
+        const hitPx = coarse ? 28 : HANDLE_HIT_PX;
+        const reduceMotion = window.matchMedia(
+          '(prefers-reduced-motion: reduce)'
+        ).matches;
 
         const screenToWorld = (sx: number, sy: number, scale: number): Vec2 => {
           const view = viewRef.current;
@@ -437,9 +475,13 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
           const view = viewRef.current;
           const w = width();
           const h = height();
-          const base = Math.max(1, Math.min(w / 4.6, h / 2.55));
+          const base = Math.max(
+            1,
+            Math.min((w - 28) / 4.25, (h - 28) / 2.35)
+          );
           baseScaleRef.current = base;
           const scale = base * view.zoom;
+          const handleScale = coarse ? 1.35 : 1;
 
           active.world.scale.set(scale);
           active.world.position.set(w / 2 + view.panX, h / 2 + view.panY);
@@ -660,20 +702,26 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
             ? latest.solution.centerOfPressureFraction
             : 0.25;
           const cpWorld = bodyToWorld({ x: cpFraction, y: 0 }, latest.alphaRad);
+          const cpRadius = 0.045 * handleScale;
           active.handles
-            .circle(cpWorld.x, -cpWorld.y, 0.045)
+            .poly(circlePoints(cpWorld.x, -cpWorld.y, cpRadius, 32))
             .stroke({ width: 1.4 / scale, color: 0x6fb2ff, alpha: 0.9 })
-            .moveTo(cpWorld.x - 0.07, -cpWorld.y)
-            .lineTo(cpWorld.x + 0.07, -cpWorld.y)
-            .moveTo(cpWorld.x, -cpWorld.y - 0.07)
-            .lineTo(cpWorld.x, -cpWorld.y + 0.07)
+            .moveTo(cpWorld.x - cpRadius * 1.55, -cpWorld.y)
+            .lineTo(cpWorld.x + cpRadius * 1.55, -cpWorld.y)
+            .moveTo(cpWorld.x, -cpWorld.y - cpRadius * 1.55)
+            .lineTo(cpWorld.x, -cpWorld.y + cpRadius * 1.55)
             .stroke({ width: 1 / scale, color: 0x6fb2ff, alpha: 0.8 });
+          active.cpLabel.text = `CP ${(cpFraction * 100).toFixed(1)}%`;
           active.cpLabel.visible = true;
-          active.cpLabel.position.set(cpWorld.x, -cpWorld.y + 16 / scale);
+          active.cpLabel.anchor.set(0, 0.5);
+          active.cpLabel.position.set(
+            cpWorld.x + 12 / scale,
+            -cpWorld.y - 14 / scale
+          );
           active.cpLabel.scale.set(1 / scale);
 
           const cgWorld = bodyToWorld({ x: latest.cgFraction, y: 0 }, latest.alphaRad);
-          const cgSize = 0.045;
+          const cgSize = 0.045 * handleScale;
           active.handles
             .poly([
               cgWorld.x,
@@ -685,20 +733,32 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
               cgWorld.x - cgSize,
               -cgWorld.y,
             ])
-            .fill({ color: 0xffc266, alpha: 0.95 })
+            .fill({ color: 0xff8fab, alpha: 0.95 })
             .stroke({ width: 1 / scale, color: 0x0a111c, alpha: 0.9 });
           positions.cg = project(cgWorld, scale);
+          active.cgLabel.text = `CG ${(latest.cgFraction * 100).toFixed(1)}%`;
           active.cgLabel.visible = true;
-          active.cgLabel.position.set(cgWorld.x, -cgWorld.y - 18 / scale);
+          active.cgLabel.anchor.set(1, 0.5);
+          active.cgLabel.position.set(
+            cgWorld.x - 12 / scale,
+            -cgWorld.y + 16 / scale
+          );
           active.cgLabel.scale.set(1 / scale);
 
           const alphaAngle = Math.PI / 2 + latest.alphaRad;
           const radius = 0.94;
+          active.handles
+            .poly(circlePoints(0, 0, radius, 64))
+            .stroke({ width: 1.2 / scale, color: 0x46e3c2, alpha: 0.22 });
+
+          const arcSteps = Math.max(
+            2,
+            Math.ceil(Math.abs(latest.alphaRad) / (Math.PI / 36))
+          );
           active.handles.moveTo(
             Math.cos(Math.PI / 2) * radius,
             -Math.sin(Math.PI / 2) * radius
           );
-          const arcSteps = 28;
           for (let i = 1; i <= arcSteps; i += 1) {
             const angle =
               Math.PI / 2 + (latest.alphaRad * i) / arcSteps;
@@ -708,28 +768,37 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
             );
           }
           active.handles.stroke({
-            width: 1.2 / scale,
+            width: 2.2 / scale,
             color: 0x46e3c2,
-            alpha: 0.55,
+            alpha: 0.9,
           });
+          active.handles
+            .moveTo(0, -radius - 0.035)
+            .lineTo(0, -radius + 0.035)
+            .stroke({ width: 1 / scale, color: 0x46e3c2, alpha: 0.8 });
 
           const alphaKnob = {
-            x: Math.cos(alphaAngle) * 1.04,
-            y: Math.sin(alphaAngle) * 1.04,
+            x: Math.cos(alphaAngle) * radius,
+            y: Math.sin(alphaAngle) * radius,
           };
           active.handles
-            .circle(alphaKnob.x, -alphaKnob.y, 0.048)
+            .poly(
+              circlePoints(
+                alphaKnob.x,
+                -alphaKnob.y,
+                0.055 * handleScale,
+                24
+              )
+            )
             .fill({ color: 0x46e3c2, alpha: 0.95 })
             .stroke({ width: 1.5 / scale, color: 0x04070d, alpha: 0.9 });
-          active.handles
-            .moveTo(Math.cos(alphaAngle) * radius, -Math.sin(alphaAngle) * radius)
-            .lineTo(alphaKnob.x, -alphaKnob.y)
-            .stroke({ width: 1 / scale, color: 0x46e3c2, alpha: 0.6 });
           positions.alpha = project(alphaKnob, scale);
+          positions.alphaRingRadius = radius;
+          active.alphaLabel.text = `α ${(latest.alphaRad * DEG).toFixed(1)}°`;
           active.alphaLabel.visible = true;
           active.alphaLabel.position.set(
-            Math.cos(alphaAngle) * 1.16,
-            -Math.sin(alphaAngle) * 1.16
+            Math.cos(alphaAngle) * 1.12,
+            -Math.sin(alphaAngle) * 1.12
           );
           active.alphaLabel.scale.set(1 / scale);
 
@@ -738,12 +807,27 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
           active.handles
             .moveTo(hingeWorld.x, -hingeWorld.y)
             .lineTo(knobWorld.x, -knobWorld.y)
-            .stroke({ width: 1.2 / scale, color: 0xffc266, alpha: 0.65 })
-            .circle(hingeWorld.x, -hingeWorld.y, 0.022)
+            .stroke({ width: 1.2 / scale, color: 0xffc266, alpha: 0.65 });
+          active.handles
+            .poly(
+              circlePoints(
+                hingeWorld.x,
+                -hingeWorld.y,
+                0.022 * handleScale,
+                16
+              )
+            )
             .fill({ color: 0x0a111c, alpha: 1 })
             .stroke({ width: 1 / scale, color: 0xffc266, alpha: 0.8 });
           active.handles
-            .circle(knobWorld.x, -knobWorld.y, 0.04)
+            .poly(
+              circlePoints(
+                knobWorld.x,
+                -knobWorld.y,
+                0.04 * handleScale,
+                24
+              )
+            )
             .fill({ color: 0xffc266, alpha: 0.92 })
             .stroke({ width: 1.2 / scale, color: 0x04070d, alpha: 0.9 });
           positions.flap = project(knobWorld, scale);
@@ -760,6 +844,19 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
         };
 
         drawRef.current = scheduleDraw;
+        viewActionRef.current = (action) => {
+          const view = viewRef.current;
+          if (action === 'reset') {
+            viewRef.current = { zoom: 1, panX: 0, panY: 0 };
+          } else {
+            view.zoom = clamp(
+              view.zoom * (action === 'in' ? 1.22 : 0.82),
+              0.55,
+              3.4
+            );
+          }
+          scheduleDraw();
+        };
 
         try {
           const worker = new Worker(
@@ -772,33 +869,59 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
             if (data.id !== requestCounter) return;
             if (data.error) {
               console.error('[AeroForge] field worker error', data.error);
+              setField((prev) => ({ ...prev, status: 'failed' }));
               return;
             }
             derived = data;
+            setField({
+              status: 'ready',
+              cols: data.cols,
+              rows: data.rows,
+              minCp: data.minCp,
+              maxCp: data.maxCp,
+            });
             scheduleDraw();
           };
           worker.onerror = (event) => {
             console.error('[AeroForge] field worker failed', event);
+            setField((prev) => ({ ...prev, status: 'failed' }));
           };
           cleanups.push(() => {
+            window.clearTimeout(fieldTimer);
             worker.terminate();
             sendRef.current = null;
           });
 
           sendRef.current = () => {
             const latest = latestRef.current;
-            if (!latest.showPressure && !latest.showStreamlines) return;
+            window.clearTimeout(fieldTimer);
+            if (!latest.showPressure && !latest.showStreamlines) {
+              setField((prev) =>
+                prev.status === 'idle' ? prev : { ...prev, status: 'idle' }
+              );
+              return;
+            }
+
             requestCounter += 1;
-            worker.postMessage({
+            const request = {
               id: requestCounter,
               contour: latest.contour,
               speedMps: latest.solution.speedMps,
               pressure: latest.showPressure,
               streamlines: latest.showStreamlines,
-              cols: 112,
-              rows: 64,
+              cols: TUNNEL_FIELD_COLS,
+              rows: TUNNEL_FIELD_ROWS,
               lineCount: 16,
-            });
+            };
+            setField((prev) => ({
+              ...prev,
+              status: 'loading',
+              cols: TUNNEL_FIELD_COLS,
+              rows: TUNNEL_FIELD_ROWS,
+            }));
+            fieldTimer = window.setTimeout(() => {
+              if (!disposed) worker.postMessage(request);
+            }, 30);
           };
           sendRef.current();
         } catch (error) {
@@ -823,18 +946,22 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
             for (let k = 0; k < 2; k += 1) {
               const fraction = (phase + k * 0.5 + i * 0.017) % 1;
               const point = pointAlong(path, fraction);
-              active.particles.circle(
-                point.x,
-                -point.y,
-                Math.max(0.6 / scale, 0.012)
-              );
+              active.particles
+                .poly(
+                  circlePoints(
+                    point.x,
+                    -point.y,
+                    Math.max(0.6 / scale, 0.012),
+                    8
+                  )
+                )
+                .fill({ color: 0xd9fbff, alpha: 0.9 });
             }
           }
-          active.particles.fill({ color: 0xd9fbff, alpha: 0.9 });
         };
 
         const canvas = instance.canvas as HTMLCanvasElement;
-        canvas.style.touchAction = 'none';
+        canvas.style.touchAction = 'pan-y pinch-zoom';
 
         const localPoint = (event: PointerEvent): Vec2 => {
           const rect = canvas.getBoundingClientRect();
@@ -843,7 +970,7 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
 
         const hit = (point: Vec2, target?: Vec2): boolean => {
           if (!target) return false;
-          return Math.hypot(point.x - target.x, point.y - target.y) <= HANDLE_HIT_PX;
+          return Math.hypot(point.x - target.x, point.y - target.y) <= hitPx;
         };
 
         const onPointerDown = (event: PointerEvent) => {
@@ -851,7 +978,14 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
           const point = localPoint(event);
           const handles = handlesRef.current;
           lastPointer = point;
-          if (hit(point, handles.alpha)) dragging = 'alpha';
+          const scale = baseScaleRef.current * viewRef.current.zoom;
+          const world = screenToWorld(point.x, point.y, scale);
+          const ringRadius = handles.alphaRingRadius;
+          const onAlphaRing =
+            ringRadius !== undefined &&
+            Math.abs(Math.hypot(world.x, world.y) - ringRadius) <
+              (coarse ? 0.16 : 0.1);
+          if (hit(point, handles.alpha) || onAlphaRing) dragging = 'alpha';
           else if (hit(point, handles.cg)) dragging = 'cg';
           else if (hit(point, handles.flap)) dragging = 'flap';
           else dragging = 'pan';
@@ -967,10 +1101,17 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
 
         instance.ticker.maxFPS = 60;
         let frames = 0;
+        let particlesDrawn = false;
         let sampleStart = performance.now();
         instance.ticker.add((ticker) => {
-          phase = (phase + ticker.deltaMS * 0.000075) % 1;
-          drawParticles();
+          if (!reduceMotion) {
+            phase = (phase + ticker.deltaMS * 0.000075) % 1;
+            drawParticles();
+            particlesDrawn = true;
+          } else if (!particlesDrawn && active.particlePaths.length > 0) {
+            drawParticles();
+            particlesDrawn = true;
+          }
           frames += 1;
           const now = performance.now();
           if (now - sampleStart > 900) {
@@ -1014,10 +1155,21 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
       : renderer.status === 'failed'
         ? 'bg-alert shadow-[0_0_9px_rgba(255,107,129,0.8)]'
         : 'bg-amber shadow-[0_0_9px_rgba(255,194,102,0.8)]';
+  const fpsTone =
+    renderer.fps >= 50
+      ? 'text-signal'
+      : renderer.fps >= 40
+        ? 'text-amber'
+        : 'text-alert';
 
   return (
     <div className="relative h-full w-full overflow-hidden rounded-[10px] border border-line bg-[#04070d]">
-      <div ref={hostRef} className="absolute inset-0" aria-hidden />
+      <div
+        ref={hostRef}
+        className="absolute inset-0"
+        role="img"
+        aria-label={`Wind tunnel at ${(props.alphaRad * DEG).toFixed(1)} degrees angle of attack; lift coefficient ${props.solution.cl.toFixed(2)}; drag coefficient ${props.dragCoefficient.toFixed(3)}; centre of gravity ${(props.cgFraction * 100).toFixed(0)} percent chord.`}
+      />
 
       {renderer.status === 'failed' && (
         <div className="absolute inset-0 bg-[linear-gradient(rgba(26,39,64,0.35)_1px,transparent_1px),linear-gradient(90deg,rgba(26,39,64,0.35)_1px,transparent_1px)] bg-[size:44px_44px]" />
@@ -1031,44 +1183,123 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
       </div>
 
       <div className="pointer-events-none absolute right-3 top-3 flex items-center gap-3 rounded border border-line/80 bg-void/75 px-2 py-1 font-mono text-[9px] tracking-[0.14em] text-ink-faint backdrop-blur-sm">
-        <span className="text-signal">
+        <span
+          className={
+            renderer.status === 'online' ? fpsTone : 'text-ink-faint'
+          }
+        >
           {renderer.status === 'online' ? `${renderer.fps} FPS` : '— FPS'}
         </span>
         <span>WebGL 2</span>
         <span>DPR {renderer.resolution.toFixed(1)}</span>
       </div>
 
-      <div className="pointer-events-none absolute left-3 top-12 w-[178px] rounded border border-line/70 bg-void/70 p-2 backdrop-blur-sm">
-        <div className="font-mono text-[8px] uppercase tracking-[0.2em] text-ink-faint">
-          Cp field · panel solution
+      {props.showPressure && (
+        <div className="pointer-events-none absolute left-3 top-12 w-[188px] rounded border border-line/70 bg-void/75 p-2 backdrop-blur-sm">
+          <div className="flex items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-[0.16em] text-ink-faint">
+            <span>Cp field</span>
+            <span
+              className={
+                field.status === 'failed' ? 'text-alert' : 'text-signal'
+              }
+            >
+              {field.status === 'loading' || field.status === 'idle'
+                ? 'solving'
+                : field.status === 'failed'
+                  ? 'error'
+                  : 'live'}
+            </span>
+          </div>
+          <div
+            className={`mt-1.5 h-1.5 w-full rounded-sm ${
+              field.status === 'loading' ? 'animate-pulse opacity-60' : ''
+            }`}
+            style={{
+              background:
+                'linear-gradient(90deg,#1636a8,#2a78e8,#1ba2cd,#12475f,#0e1e2f,#5c3926,#d07434,#ffc478)',
+            }}
+          />
+          <div className="mt-1 flex justify-between font-mono text-[9px] text-ink-faint">
+            <span>≤−3</span>
+            <span>0</span>
+            <span>≥+1</span>
+          </div>
+          {field.status === 'ready' && (
+            <div className="mt-1 font-mono text-[9px] text-ink-faint">
+              observed {field.minCp.toFixed(1)} … {field.maxCp.toFixed(1)}
+            </div>
+          )}
+          {field.status === 'loading' && (
+            <div className="mt-1 font-mono text-[9px] text-ink-faint">
+              sampling pressure…
+            </div>
+          )}
+          {field.status === 'failed' && (
+            <div className="mt-1 font-mono text-[9px] text-alert">
+              field unavailable
+            </div>
+          )}
         </div>
-        <div
-          className="mt-1.5 h-1.5 w-full rounded-sm"
-          style={{
-            background:
-              'linear-gradient(90deg,#1636a8,#2a78e8,#1ba2cd,#12475f,#09121e,#5c3926,#d07434,#ffc478)',
-          }}
-        />
-        <div className="mt-1 flex justify-between font-mono text-[8px] text-ink-faint">
-          <span>−3.0</span>
-          <span>0</span>
-          <span>+1.0</span>
-        </div>
-      </div>
+      )}
 
       {props.separated && (
-        <div className="pointer-events-none absolute right-3 top-12 rounded border border-alert/40 bg-alert/10 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.16em] text-alert backdrop-blur-sm">
+        <div
+          role="status"
+          className="pointer-events-none absolute right-3 top-12 hidden rounded border border-alert/40 bg-alert/10 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.16em] text-alert backdrop-blur-sm sm:block"
+        >
           Flow separated · empirical cue
         </div>
       )}
 
-      <div className="pointer-events-none absolute bottom-3 left-3 font-mono text-[9px] uppercase tracking-[0.18em] text-ink-faint">
+      <div className="pointer-events-none absolute bottom-3 left-3 max-w-[52%] truncate font-mono text-[9px] uppercase tracking-[0.18em] text-ink-faint">
         <span ref={probeRef}>Cp —  ·  hover the field</span>
       </div>
 
-      <div className="pointer-events-none absolute bottom-3 right-3 text-right font-mono text-[9px] uppercase tracking-[0.15em] text-ink-faint">
-        <div>Drag α ring · CG diamond · flap knob</div>
-        <div className="text-ink-faint/70">Scroll zoom · drag to pan · dbl-click reset</div>
+      <div className="pointer-events-none absolute bottom-8 left-3 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-faint md:hidden">
+        Drag <span className="normal-case">α</span> ring · CG · flap
+      </div>
+
+      <div className="pointer-events-none absolute bottom-16 right-3 hidden text-right font-mono text-[9px] uppercase tracking-[0.15em] text-ink-faint md:block">
+        <div>
+          Drag <span className="normal-case">α</span> ring · CG diamond · flap knob
+        </div>
+        <div className="text-ink-faint/70">
+          Scroll zoom · drag to pan · dbl-click reset
+        </div>
+      </div>
+
+      <div
+        className="absolute bottom-3 right-3 flex items-center gap-1"
+        role="group"
+        aria-label="Viewport zoom controls"
+      >
+        <button
+          type="button"
+          onClick={() => viewActionRef.current('out')}
+          aria-label="Zoom out"
+          title="Zoom out"
+          className="flex h-9 w-9 items-center justify-center rounded border border-line/80 bg-void/80 text-ink-dim backdrop-blur-sm transition-colors hover:border-signal/40 hover:text-signal"
+        >
+          <Minus className="h-3.5 w-3.5" strokeWidth={1.8} />
+        </button>
+        <button
+          type="button"
+          onClick={() => viewActionRef.current('in')}
+          aria-label="Zoom in"
+          title="Zoom in"
+          className="flex h-9 w-9 items-center justify-center rounded border border-line/80 bg-void/80 text-ink-dim backdrop-blur-sm transition-colors hover:border-signal/40 hover:text-signal"
+        >
+          <Plus className="h-3.5 w-3.5" strokeWidth={1.8} />
+        </button>
+        <button
+          type="button"
+          onClick={() => viewActionRef.current('reset')}
+          aria-label="Reset viewport"
+          title="Reset viewport"
+          className="flex h-9 w-9 items-center justify-center rounded border border-line/80 bg-void/80 text-ink-dim backdrop-blur-sm transition-colors hover:border-signal/40 hover:text-signal"
+        >
+          <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.8} />
+        </button>
       </div>
 
       <span className="pointer-events-none absolute left-2 top-2 h-3 w-3 border-l border-t border-signal/40" />

@@ -22,6 +22,10 @@ export const TUNNEL_FIELD_BOUNDS = {
   maxY: 1.05,
 };
 
+/** Shared render resolution: ~1.9:1 to match the tunnel bounds. */
+export const TUNNEL_FIELD_COLS = 256;
+export const TUNNEL_FIELD_ROWS = 134;
+
 /**
  * Samples the panel solution on a regular grid. Cells whose centre falls
  * inside the body are left as NaN so the renderer can cut a hole for the
@@ -30,8 +34,8 @@ export const TUNNEL_FIELD_BOUNDS = {
 export function sampleCpField(
   solution: PanelSolution,
   bounds: Bounds,
-  cols = 160,
-  rows = 96
+  cols = TUNNEL_FIELD_COLS,
+  rows = TUNNEL_FIELD_ROWS
 ): CpField {
   if (cols < 2 || rows < 2) {
     throw new Error('Cp field needs at least 2 x 2 samples.');
@@ -83,7 +87,7 @@ const CP_STOPS: Stop[] = [
   [-1.8, 42, 120, 232],
   [-0.8, 27, 162, 205],
   [-0.25, 16, 72, 100],
-  [0.0, 9, 18, 30],
+  [0.0, 14, 30, 47],
   [0.35, 92, 57, 38],
   [0.75, 208, 116, 52],
   [1.0, 255, 196, 120],
@@ -119,7 +123,7 @@ export function cpColor(cp: number): [number, number, number] {
 }
 
 /** Converts the sampled field into RGBA bytes for a Pixi canvas texture. */
-export function cpFieldToImage(field: CpField, alpha = 215): Uint8ClampedArray {
+export function cpFieldToImage(field: CpField, alpha = 228): Uint8ClampedArray {
   const pixels = new Uint8ClampedArray(field.cols * field.rows * 4);
 
   for (let i = 0; i < field.values.length; i += 1) {

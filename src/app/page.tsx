@@ -3,7 +3,7 @@ import TunnelLaboratory from '@/components/TunnelLaboratory';
 
 export default function Page() {
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col lg:h-dvh lg:min-h-0">
       <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-deck/90 px-4 backdrop-blur">
         <div className="flex items-center gap-3">
           <div className="flex h-8 w-8 items-center justify-center rounded-[6px] border border-signal/35 bg-signal/10">

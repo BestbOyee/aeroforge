@@ -1,134 +1,67 @@
-export type MaterialId = 'wood' | 'steel' | 'cable' | 'road';
+export interface Vec2 {
+  x: number;
+  y: number;
+}
 
-export interface MaterialSpec {
-  id: MaterialId;
-  name: string;
-  shortName: string;
-  description: string;
-  costPerMeter: number;
-  densityKgPerM3: number;
+export interface AirfoilSpec {
+  /** Normalized 4-digit designation, e.g. "2412". */
+  code: string;
+  /** Maximum camber as a fraction of chord (first digit / 100). */
+  maxCamber: number;
+  /** Chordwise position of maximum camber as a fraction of chord. */
+  camberPosition: number;
+  /** Maximum thickness as a fraction of chord (last two digits / 100). */
+  thickness: number;
+}
+
+export interface AirfoilGeometry {
+  spec: AirfoilSpec;
+  /** Upper surface, leading edge to trailing edge. */
+  upper: Vec2[];
+  /** Lower surface, leading edge to trailing edge. */
+  lower: Vec2[];
+  /** Mean camber line, leading edge to trailing edge. */
+  meanLine: Vec2[];
+  /** Leading-edge radius as a fraction of chord (1.1019 t^2). */
+  leadingEdgeRadius: number;
+}
+
+export interface AtmosphereState {
+  altitudeM: number;
+  temperatureK: number;
+  pressurePa: number;
+  densityKgM3: number;
+  speedOfSoundMps: number;
+  dynamicViscosityPaS: number;
+}
+
+export interface WingSpec {
+  airfoil: AirfoilSpec;
+  spanM: number;
+  chordM: number;
   areaM2: number;
-  momentOfInertiaM4: number;
-  youngsModulusPa: number;
-  yieldStrengthPa: number;
-  tensionOnly: boolean;
-  color: string;
+  aspectRatio: number;
+  oswaldEfficiency: number;
+  zeroLiftAngleRad: number;
+  liftSlopePerRad: number;
+  stallAngleRad: number;
+  recoveryAngleRad: number;
 }
 
-export interface TrussNode {
-  id: string;
-  x: number;
-  y: number;
-  fixedX: boolean;
-  fixedY: boolean;
-  locked?: boolean;
+export interface PolarPoint {
+  alphaRad: number;
+  cl: number;
+  cd: number;
+  cdInduced: number;
+  cdParasitic: number;
+  liftToDrag: number;
+  reynolds: number;
+  mach: number;
+  stalled: boolean;
 }
 
-export interface TrussMember {
-  id: string;
-  nodeA: string;
-  nodeB: string;
-  materialId: MaterialId;
-  locked?: boolean;
-}
-
-export interface MemberStaticResult {
-  memberId: string;
-  lengthM: number;
-  axialForceN: number;
-  stressPa: number;
-  eulerCriticalN: number;
-  compressionCapacityN: number;
-  tensionCapacityN: number;
-  utilization: number;
-  mode: 'tension' | 'compression' | 'neutral' | 'slack';
-  failureMode: 'none' | 'yield' | 'buckling';
-  cost: number;
-  massKg: number;
-}
-
-export interface NodeDisplacement {
-  nodeId: string;
-  dx: number;
-  dy: number;
-  rx: number;
-  ry: number;
-}
-
-export interface StaticSolution {
-  valid: boolean;
-  reason?: string;
-  displacements: Record<string, NodeDisplacement>;
-  members: Record<string, MemberStaticResult>;
-  totalCost: number;
-  totalMassKg: number;
-  maxUtilization: number;
-  maxDeflectionM: number;
-}
-
-export interface DynamicMemberState {
-  memberId: string;
-  utilization: number;
-  axialForceN: number;
-  mode: 'tension' | 'compression' | 'neutral' | 'slack';
-  broken: boolean;
-  failureCause: 'none' | 'yield' | 'buckling';
-}
-
-export interface DynamicFrame {
-  timeSec: number;
-  nodes: Record<string, { x: number; y: number }>;
-  members: Record<string, DynamicMemberState>;
-  truckX: number;
-  truckY: number;
-  truckAngleRad: number;
-  truckOnDeck: boolean;
-  peakUtilization: number;
-  maxDeflectionM: number;
-}
-
-export interface FailureEvent {
-  frameIndex: number;
-  timeSec: number;
-  memberId: string;
-  cause: 'yield' | 'buckling' | 'collapse';
-  x: number;
-  y: number;
-}
-
-export interface DynamicSimulationResult {
-  frames: DynamicFrame[];
-  passed: boolean;
-  failReason?: string;
-  failureEvent?: FailureEvent;
-  peakUtilization: number;
-  maxDeflectionM: number;
-  totalCost: number;
-  totalMassKg: number;
-  strengthToWeight: number;
-}
-
-export interface LevelSpec {
-  id: string;
-  number: number;
-  title: string;
-  subtitle: string;
-  concept: string;
-  challenge: string;
-  hint: string;
-  budget: number;
-  truckMassKg: number;
-  truckStartX: number;
-  truckEndX: number;
-  testDurationSec: number;
-  gapStartX: number;
-  gapEndX: number;
-  deckY: number;
-  gridMinX: number;
-  gridMaxX: number;
-  gridMinY: number;
-  gridMaxY: number;
-  allowedMaterials: MaterialId[];
-  initialNodes: TrussNode[];
-  initialMembers: TrussMember[];
+export interface PolarInputs {
+  speedMps: number;
+  atmosphere: AtmosphereState;
+  stalled?: boolean;
 }

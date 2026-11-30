@@ -1,6 +1,10 @@
 import { AirfoilSpec, PolarInputs, PolarPoint, WingSpec } from '../types';
 import { camberLineAt } from './naca';
 import {
+  flapDragIncrement,
+  flappedZeroLiftAngleRad,
+} from './flapEffects';
+import {
   DEFAULT_RECOVERY_ANGLE_RAD,
   DEFAULT_STALL_ANGLE_RAD,
   postStallDrag,
@@ -15,6 +19,8 @@ export interface WingOptions {
   stallAngleRad?: number;
   recoveryAngleRad?: number;
   oswaldEfficiency?: number;
+  flapDeflectionRad?: number;
+  flapHingeFraction?: number;
 }
 
 /**
@@ -96,6 +102,8 @@ export function createWing(
     liftSlopePerRad,
     stallAngleRad,
     recoveryAngleRad,
+    flapDeflectionRad: options.flapDeflectionRad ?? 0,
+    flapHingeFraction: options.flapHingeFraction ?? 0.7,
   };
 }
 
@@ -143,7 +151,10 @@ export function prandtlGlauertFactor(mach: number): number {
 }
 
 export function clMaxForWing(wing: WingSpec): number {
-  return wing.liftSlopePerRad * (wing.stallAngleRad - wing.zeroLiftAngleRad);
+  return (
+    wing.liftSlopePerRad *
+    (wing.stallAngleRad - flappedZeroLiftAngleRad(wing))
+  );
 }
 
 export function solvePolar(
@@ -164,6 +175,7 @@ export function solvePolar(
     wing.airfoil.thickness,
     reynolds
   );
+  const flapDrag = flapDragIncrement(wing.flapDeflectionRad ?? 0);
 
   let cl: number;
   let cdInduced: number;
@@ -174,7 +186,7 @@ export function solvePolar(
   } else {
     const attachedCl =
       wing.liftSlopePerRad *
-      (alphaRad - wing.zeroLiftAngleRad) *
+      (alphaRad - flappedZeroLiftAngleRad(wing)) *
       prandtlGlauertFactor(mach);
     cl = attachedCl;
     cdInduced = inducedDragCoefficient(
@@ -185,8 +197,8 @@ export function solvePolar(
   }
 
   const cd = inputs.stalled
-    ? postStallDrag(alphaRad, cdParasitic)
-    : cdParasitic + cdInduced;
+    ? postStallDrag(alphaRad, cdParasitic + flapDrag)
+    : cdParasitic + flapDrag + cdInduced;
 
   return {
     alphaRad,

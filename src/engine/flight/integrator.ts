@@ -3,6 +3,17 @@ import { solvePolar } from '../aero/polar';
 import { StallTracker } from '../aero/stall';
 import { WingSpec } from '../types';
 import { clamp } from '../lib/math';
+import {
+  gustAlphaRad,
+  validateGust,
+  verticalGustMps,
+  type GustOptions,
+} from './gusts';
+import {
+  controlsAtTime,
+  validateControlSchedule,
+  type ControlSchedulePoint,
+} from './controlSchedule';
 
 const MAX_MODEL_ALTITUDE_M = 32000;
 const MIN_AERO_SPEED_MPS = 5;
@@ -46,6 +57,8 @@ export interface FlightState {
   gammaRad: number;
   thetaRad: number;
   alphaRad: number;
+  /** Vertical gust velocity used for this frame (0 when no gust is active). */
+  gustMps: number;
   pitchRateRadps: number;
   liftN: number;
   dragN: number;
@@ -65,6 +78,10 @@ export interface FlightSimulationOptions {
   dtSec?: number;
   /** Recorded frame spacing. Defaults to 1/60 s. */
   frameIntervalSec?: number;
+  /** Deterministic vertical gust, independent of wall-clock time. */
+  gust?: GustOptions;
+  /** Optional step-held elevator/throttle schedule. */
+  controlSchedule?: ControlSchedulePoint[];
 }
 
 export interface FlightSimulationResult {
@@ -104,6 +121,10 @@ export function simulateFlight(
   if (!(dt > 0) || !(frameInterval > 0)) {
     throw new Error('Simulation timesteps must be positive.');
   }
+  if (options.gust) validateGust(options.gust);
+  if (options.controlSchedule) {
+    validateControlSchedule(options.controlSchedule);
+  }
 
   const totalSteps = Math.max(1, Math.round(durationSec / dt));
   const stepsPerFrame = Math.max(1, Math.round(frameInterval / dt));
@@ -112,7 +133,8 @@ export function simulateFlight(
     -spec.wing.liftSlopePerRad *
     (spec.neutralPointFraction - spec.cgFraction);
   const weightN = spec.massKg * G0;
-  const throttle = clamp(controls.throttle, 0, 1);
+  const controlsFor = (timeSec: number) =>
+    controlsAtTime(options.controlSchedule, timeSec, controls);
 
   let distanceM = initial.distanceM ?? 0;
   let altitudeM = clamp(initial.altitudeM, 0, MAX_MODEL_ALTITUDE_M);
@@ -126,8 +148,13 @@ export function simulateFlight(
 
   const snapshot = (timeSec: number): FlightFrame => {
     const atmosphere = isaAtmosphere(clamp(altitudeM, 0, MAX_MODEL_ALTITUDE_M));
-    const alphaRad = thetaRad - gammaRad;
     const aeroSpeed = Math.max(speedMps, MIN_AERO_SPEED_MPS);
+    const gustMps = options.gust
+      ? verticalGustMps(timeSec, options.gust)
+      : 0;
+    const alphaRad =
+      thetaRad - gammaRad + gustAlphaRad(timeSec, options.gust, aeroSpeed);
+    const activeControls = controlsFor(timeSec);
     const stalled = tracker.update(alphaRad, {
       stallAngleRad: spec.wing.stallAngleRad,
       recoveryAngleRad: spec.wing.recoveryAngleRad,
@@ -140,7 +167,8 @@ export function simulateFlight(
     const qbar = 0.5 * atmosphere.densityKgM3 * aeroSpeed * aeroSpeed;
     const liftN = qbar * spec.wing.areaM2 * polar.cl;
     const dragN = qbar * spec.wing.areaM2 * polar.cd;
-    const thrustN = throttle * spec.maxThrustN;
+    const thrustN =
+      clamp(activeControls.throttle, 0, 1) * spec.maxThrustN;
 
     return {
       timeSec,
@@ -150,6 +178,7 @@ export function simulateFlight(
       gammaRad,
       thetaRad,
       alphaRad,
+      gustMps,
       pitchRateRadps,
       liftN,
       dragN,
@@ -164,14 +193,17 @@ export function simulateFlight(
   frames.push(snapshot(0));
 
   for (let step = 1; step <= totalSteps && !crashed; step += 1) {
-    const alphaRad = thetaRad - gammaRad;
+    const timeSec = (step - 1) * dt;
+    const activeControls = controlsFor(timeSec);
+    const aeroSpeed = Math.max(speedMps, MIN_AERO_SPEED_MPS);
+    const alphaRad =
+      thetaRad - gammaRad + gustAlphaRad(timeSec, options.gust, aeroSpeed);
     const stalled = tracker.update(alphaRad, {
       stallAngleRad: spec.wing.stallAngleRad,
       recoveryAngleRad: spec.wing.recoveryAngleRad,
     });
 
     const atmosphere = isaAtmosphere(clamp(altitudeM, 0, MAX_MODEL_ALTITUDE_M));
-    const aeroSpeed = Math.max(speedMps, MIN_AERO_SPEED_MPS);
     const polar = solvePolar(spec.wing, alphaRad, {
       speedMps: aeroSpeed,
       atmosphere,
@@ -181,7 +213,8 @@ export function simulateFlight(
     const qbar = 0.5 * atmosphere.densityKgM3 * aeroSpeed * aeroSpeed;
     const liftN = qbar * spec.wing.areaM2 * polar.cl;
     const dragN = qbar * spec.wing.areaM2 * polar.cd;
-    const thrustN = throttle * spec.maxThrustN;
+    const thrustN =
+      clamp(activeControls.throttle, 0, 1) * spec.maxThrustN;
 
     const cosAlpha = Math.cos(alphaRad);
     const sinAlpha = Math.sin(alphaRad);
@@ -197,7 +230,7 @@ export function simulateFlight(
     const pitchRateFactor = (pitchRateRadps * spec.wing.chordM) / (2 * aeroSpeed);
     const cm =
       cmAlpha * (alphaRad - spec.trimAlphaRad) +
-      spec.elevatorMomentPerRad * controls.elevatorRad +
+      spec.elevatorMomentPerRad * activeControls.elevatorRad +
       spec.pitchDampingPerRad * pitchRateFactor;
     const pitchMomentN = qbar * spec.wing.areaM2 * spec.wing.chordM * cm;
 
@@ -234,6 +267,7 @@ export function simulateFlight(
       gammaRad: final.gammaRad,
       thetaRad: final.thetaRad,
       alphaRad: final.alphaRad,
+      gustMps: final.gustMps,
       pitchRateRadps: final.pitchRateRadps,
       liftN: final.liftN,
       dragN: final.dragN,

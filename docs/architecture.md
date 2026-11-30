@@ -8,6 +8,11 @@ fail, then open the equations behind the failure.
 airfoils, ISA atmosphere, polar solver, flight stability). Tracks 02 (rocketry)
 and 03 (orbital mechanics) reuse the same engine/viewport contracts.
 
+> **Current direction (adopted 2026-11-29):** the guided Khan-style tutor plan
+> and the v2 roadmap at the end of this file govern all remaining UI work. The
+> engine boundaries, determinism contract and data-driven campaign rules below
+> still apply. `docs/AGENTS.md` is the practical code map and contract reference.
+
 ## Tech decisions
 
 | Concern    | Choice                            | Why                                                                 |
@@ -78,12 +83,428 @@ Rules:
    Field and streamline generation run in a worker so the Pixi render loop and
    control updates stay on the main thread. 63 tests pass, including NACA 0012
    lift slope, camber lift, flap lift and field/worker integration.
-4. **Step 04 — campaign:** 6–8 missions, telemetry plots, slow-motion replay,
-   expanded KaTeX inspector, local progress. Supabase/leaderboards only after the
+4. **Step 04 — campaign (in progress):** seven progressive missions, guided
+   experimentation, telemetry plots, flight tests, slow-motion replay, expanded
+   KaTeX manual, quizzes and local progress. Supabase/leaderboards only after the
    solver is server-verifiable.
+
+## Step 04 revised implementation plan
+
+### Product frame
+
+Step 04 turns the tunnel into a progressive 3-zone learning workspace: a top
+mission/mode bar, a guided left control rail, a dominant centre viewport, and a
+contextual right inspector. The campaign is data-driven; mission copy, targets,
+presets, quizzes and manual equations live in `src/engine/levels/`, never in UI
+components.
+
+Modes:
+
+- **Wind Tunnel Lab:** sculpt and observe the section.
+- **Flight Test & Black Box:** run the deterministic integrator and scrub the
+  recorded frame sequence.
+- **Field Manual & Quiz:** equations, worked examples and mastery checks.
+
+### Phase 1 — engine additions and campaign data (complete)
+
+1. Additive engine helpers, with all 63 existing tests preserved:
+   - `aero/flapEffects.ts`: flap lift, zero-lift shift, CLmax change and drag
+     penalty for the polar/flight path. The existing panel geometry remains the
+     visual source of truth.
+   - `flight/gusts.ts`: deterministic vertical-gust model (amplitude, frequency,
+     phase; no wall clock or randomness).
+   - Optional control schedules and gust support in `simulateFlight`; existing
+     constant-control calls remain valid.
+   - `aero/curves.ts`: pure CL–alpha and drag-polar sweeps shared by plots and
+     quizzes.
+2. Campaign contracts in `src/engine/levels/`:
+   - `types.ts`: `LabState`, `MissionDefinition`, `ReadinessTarget`,
+     `ExperimentPreset`, `FlightScenario`, `QuizQuestion`, `ManualSection`.
+   - `aircraft.ts`: track constants, wing/atmosphere construction, flight-spec
+     construction and trim helpers.
+   - `evaluateLab.ts`: canonical `LabMetrics` and data-driven readiness checks.
+   - `evaluateFlight.ts`: pass/fail verdict, failure frame/time, metrics and
+     plain-English post-mortem.
+   - `evaluateQuiz.ts`: numeric tolerance, choice, visual and live-lab grading.
+   - `missions/01-why-wings.ts` through `06-balance.ts` and
+     `07-efficiency.ts`.
+   - `index.ts`: stable campaign exports.
+3. Each mission declares `unlockedControls`, defaults, presets, readiness
+   targets, a flight scenario, an optional intuition prediction, manual sections
+   and 2–3 quizzes.
+4. Solvability gate: tests must prove the naive/default state fails, the
+   documented solution preset passes, each flight scenario yields the intended
+   verdict, and every quiz grades correctly. No UI work starts until this gate is
+   green.
+
+**Phase 1 status:** complete. The seven missions, presets, readiness targets,
+flight scenarios, manual equations and 21 quizzes are implemented as engine
+data. The solvability suite covers every default failure, every solution preset,
+all seven flight verdicts, quiz grading and a diagnosed aft-CG divergence. The
+suite now has 88 tests across 17 files, with typecheck and production build
+passing.
+
+### Phase 2 — shell and guided laboratory
+
+- Refactor `TunnelLaboratory.tsx` into an orchestrator and extract the mission
+  bar, mode switch, control rail, presets, readiness card, plots and guidance.
+- Show only mission-unlocked controls; provide a Sandbox / Unlock All switch.
+- Add plain-English labels, units, safe/danger bands and ready-made experiments.
+- Extend the Pixi viewport with NP/CG warnings, weight/moment callouts, a
+  toggleable pressure legend and a mission micro-task banner.
+- Add the right-hand readiness card and live CL–alpha / CL–CD plots.
+- Persist `Flight Pass` and `Quiz Mastery` per lesson under
+  `aeroforge.track01.progress.v1`.
+
+**Phase 2 status:** in progress. The lab is now campaign-driven: the mission
+bar selects among all seven missions, defaults come from `mission.defaults`,
+controls are gated by `unlockedControls` (with a non-recording Sandbox
+override), presets apply authored states, readiness checks and the CL–α / CL–CD
+plots read `evaluateLab` and `sweepPolar`, and cleared missions persist under
+`aeroforge.track01.progress.v1`. Still open: NP/CG viewport warnings, the
+pressure legend, the mission micro-task banner, and the Flight Test and Field
+Manual modes, which stay gated until Phases 3 and 4.
+
+### Phase 3 — Flight Test and Black Box
+
+- Build the aircraft spec from the current lab state and mission NP.
+- Run deterministic flight scenarios with scripted controls and optional gust.
+- Render an accessible SVG flight profile (altitude, attitude, stall/failure
+  markers) and drive a replay cursor over the recorded frames.
+- Add play/pause, 0.25x/0.5x/1x, frame scrubbing and Jump to Failure.
+- Add a post-mortem card with exact numbers, cause and remedy.
+
+### Phase 4 — Field Manual and mastery
+
+- Data-driven manual sections and clickable KaTeX terms; each term shows its
+  definition, units, current live value and related control.
+- Numeric, choice, visual-diagnosis and live-lab quiz challenges.
+- Mastery requires all quiz questions correct; flight pass requires the mission
+  verdict to pass.
+
+### Phase 5 — verification
+
+- Keep the original 63 tests green; add flap, gust, schedule, curve, campaign,
+  solvability and quiz tests.
+- Run `npm test`, `npm run typecheck` and `npm run build`.
+- Browser-check desktop, laptop and mobile: mode switching, progressive controls,
+  presets, readiness, flight replay, post-mortem, quizzes and persistence.
+- Update this file and `src/engine/README.md` when Step 04 ships.
 
 ## Near-term non-goals
 
 - No 3D engine, no WebGPU-only path, no account system, no leaderboard.
 - No empirical coefficients invented in the UI layer; all aero data originates
   in `engine/` and is covered by tests.
+
+## Guiding plan v2 — "Khan Academy meets live wind tunnel"
+
+**Status:** adopted 2026-11-29. This plan supersedes the UI shape described in
+Phases 2–5 above wherever they conflict. The engine boundaries, determinism
+contract, data-driven mission rules and verification gates remain in force.
+
+The pure-TS aero/flight engines, panel + Cp-field worker, PixiJS viewport, unit
+tests and the Phase 2 campaign data layer are complete. The frontend still needs
+to become an **extremely easy-to-use, Khan Academy–style interactive learning
+experience** that actively teaches the student. It must never dump a wall of
+sliders and assume the student understands aerospace engineering.
+
+### Pre-change audit requirement
+
+Before editing UI files, inspect `src/engine/levels/`, `src/engine/`,
+`src/workers/`, `src/components/` and `src/app/` and confirm the exact mission,
+preset, quiz and solver contracts. Preserve every architectural rule:
+`engine/` stays pure TypeScript with no React/DOM/Pixi, replay stays
+deterministic over recorded frames, and all existing tests keep passing. If the
+Khan-style flow needs step prompts, "Show Me" demo targets or progressive
+hints, add them **cleanly and additively** to `src/engine/levels/` without
+breaking existing mission or quiz tests.
+
+### 1. Core UX philosophy
+
+A student with zero aerospace background should open the app and immediately
+know what to do: calm pacing, clear explanations, and interactives embedded
+naturally inside the lesson.
+
+#### 1.1 Calm, uncluttered two-pane lesson layout (not a crowded cockpit)
+
+- **Collapsible course drawer (left):** clean Khan-style unit list showing
+  Lessons 1–7, step checkmarks, `Flight Pass` and `Quiz Mastery` badges, and
+  overall progress.
+- **Active tutor and lesson pane (left/centre):** walks the student through
+  **one bite-sized step at a time**, with a simple progress bar such as
+  `Step 2 of 6`, plus `Back` and `Next` buttons.
+- **Embedded interactive viewport (right/main):** displays the live 60 fps
+  PixiJS wind tunnel or flight test, showing **only the control(s) locked or
+  needed for the current step**, with plain-English labels such as "Wing Tilt
+  (Angle of Attack)" instead of "α (rad)" and clear safe/danger range markers.
+- Keep raw engineering charts and the full multi-slider control set behind an
+  optional **"Explorer / Full Telemetry"** toggle, so beginners are never
+  overwhelmed while curious students can still tinker freely.
+
+#### 1.2 How the app actively teaches (tutor mechanics)
+
+Guide each of the seven existing lessons through a conversational,
+active-teaching loop powered by the `src/engine/levels/` data:
+
+- **Step A — Spark curiosity ("Try This"):** start with a one-sentence
+  plain-English prompt and one or two relevant controls, e.g. "Drag the Wing
+  Tilt slider up to 8° and watch what happens to the air above the wing."
+  Include a **"Show Me"** button or one-click preset demo that smoothly
+  animates the control for a student who wants to watch first.
+- **Step B — Reactive tutor callouts:** watch the live solver state and react in
+  real time with friendly explanations. When lift exceeds weight, show a green
+  callout: "Lift just beat Gravity! Notice the dark blue low-pressure suction
+  pulling up on the top of the wing." When alpha crosses alpha-crit, show an
+  alert callout near the wing: "Whoa — Stall! Look at the swirling red eddies
+  behind the wing. Tilting too steep broke the smooth airflow."
+- **Step C — Pre-flight prediction / quick intuition check:** ask a five-second
+  Khan-style check question ("If you double airspeed, what happens to lift?")
+  with instant encouraging explanations — not just "Wrong", but why the chosen
+  option does not happen and what to observe in the tunnel.
+- **Step D — Gentle formula walkthrough ("Meet the Equation"):** only after the
+  student sees the physics happen, show the KaTeX formula cleanly. Make
+  variables (`ρ`, `v²`, `S`, `C_L`, `C_D0`, `AR`, `SM`) clickable to reveal
+  plain-English meanings, units, the student's current craft values plugged in
+  live, and a highlight on the matching control in the lab.
+- **Step E — Interactive flight test and friendly crash coach:** wire
+  `engine/flight/` (`stability.ts`, `integrator.ts`, `replay.ts`) into a clean
+  visual **Flight Test** where the student flies their design. Include a
+  **Black Box Replay Scrubber** (`Play/Pause`, `0.25x / 0.5x / 1x` slow motion,
+  frame slider, **"Jump to Failure"** marker) and a **Friendly Flight Coach
+  Diagnosis** explaining in plain English plus exact numbers what happened and
+  what to adjust next.
+- **Step F — Practice quizzes with progressive hints:** render the quiz
+  challenges from `src/engine/levels/` (prediction, equation calculation with
+  tolerance, visual diagnosis, and engine-graded interactive lab challenges)
+  with a Khan-style **"Stuck? Get a Hint"** button that reveals step-by-step
+  hints before showing the full solution. Persist progress and mastery in
+  `localStorage`.
+
+### 2. Self-explanatory viewport and visual polish
+
+- **Plain-English on-canvas legend:** always make colors and arrows obvious
+  (Blue = suction pulling up · Orange = pressure pushing · Green arrow = lift ·
+  Red arrow = drag), plus clear **CG** and **NP (Neutral Point)** markers when
+  stability is active.
+- **Live goal meter:** when a step asks the student to hit a target ("Reach
+  12 kN of lift" or "Fly smoothly without stalling"), show a single clear
+  readiness bar inside the step card that turns green when met.
+
+### 3. Remaining execution plan from the brief
+
+1. **Quick audit first:** inspect `src/engine/levels/` and `src/components/` and
+   summarize the existing mission/quiz/evaluator schemas and any small additive
+   fields needed for guided tutor steps and progressive hints.
+2. **Step 3 — Guided Khan-style UI and plain-English viewport:** redesign
+   `TunnelLaboratory.tsx` and supporting components into the calm two-pane
+   lesson experience with progressive single-control steps, "Show Me" demos and
+   presets, reactive tutor callouts, plain-English canvas legends, and the
+   optional "Explorer / Full Telemetry" toggle.
+3. **Step 4 — Flight Test view, Black Box replay, Flight Coach, interactive
+   KaTeX and hint-based quizzes:** wire `engine/flight/` to the animated Flight
+   Test plus slow-mo scrubber and Crash Coach diagnosis, clickable KaTeX Field
+   Manual, and progressive-hint Quiz panel with `localStorage` persistence.
+4. **Step 5 — Final verification:** add or update tests if data helpers were
+   extended, and verify `npm test` and `npm run build` pass with zero errors.
+
+## Execution roadmap v2
+
+This roadmap turns the plan above into shippable, test-gated milestones. The
+sequence is deliberate: define the additive tutor contract first, prove the
+whole loop on Mission 01, then scale content and build the Flight/Manual modes.
+Estimates are engineer-days for one developer and assume the existing engine and
+campaign data are not rewritten.
+
+### Baseline at adoption
+
+| Area | What already exists |
+| ---- | ------------------- |
+| Aero engine | NACA geometry, ISA atmosphere, polar/stall, panel solve, Cp field, flap effects, curves |
+| Flight engine | stability, deterministic integrator, replay buffer, gusts, control schedules |
+| Campaign data | 7 missions with defaults, presets, readiness targets, flight scenarios, manual sections, 21 quizzes |
+| Graders | `evaluateLab`, `runFlightScenario` + `evaluateFlight`, `gradeQuiz` |
+| Lab shell | mission bar, mode switch placeholder, gated control rail, presets, prediction, readiness card, polar plots, progress persistence |
+| Verification | 88 tests across 17 files; typecheck and production build pass |
+
+### What is missing versus what already supports it
+
+| Planned feature | Already available | Needs adding |
+| --------------- | ----------------- | ------------ |
+| Bite-sized tutor steps | mission copy, presets, readiness targets, manual sections | additive `TutorStep`/callout schema and authored step content |
+| "Show Me" demos | presets and target states | animation controller that interpolates one control safely |
+| Reactive callouts | `LabMetrics`, `ReadinessCheck`, stall state | declarative condition schema and presentation layer |
+| Goal meter | `ReadinessTarget` + `evaluateLab` | step-card meter component wired to existing checks |
+| Flight Test view | `runFlightScenario`, `evaluateFlight`, recorded `frames` | SVG profile, aircraft animation, replay UI |
+| Black Box scrubber | deterministic `frames` and `failure.frameIndex` | play/pause, speed control, frame slider, jump-to-failure |
+| Flight Coach | `failure.explanation`, `failure.advice`, exact metrics | plain-English presentation and next-action link |
+| Interactive KaTeX manual | `ManualSection`, `ManualEquation`, `ManualTerm.valueMetric/control` | clickable term UI and live-value binding |
+| Progressive hints | numeric `hint`, choice `explanation`, lab targets | optional `hints[]`/worked solution fields and hint UI |
+| Flight/quiz progress | progress record already has the arrays | `markFlightPassed` and `markQuizMastery` write helpers |
+
+### Milestones
+
+| ID | Milestone | Depends on | Estimate | Exit gate |
+| -- | --------- | ---------- | -------- | --------- |
+| R0 | Contract audit and tutor schema decision | — | 0.5 day | Written field inventory; no code or behavior change; 88 tests still pass |
+| R1 | Additive lesson-graph data + Mission 01 steps | R0 | 1–1.5 days | Optional tutor fields compile; existing mission/quiz tests untouched and green; step tests added |
+| R2 | Calm course-drawer shell and Explorer toggle | R1 | 2–3 days | Lab remains fully usable through Explorer; gating, presets and persistence preserved |
+| R3 | Guided single-control loop (Mission 01 vertical slice) | R2 | 2–3 days | A new user can finish Mission 01 using only step prompts, Show Me, callouts and the goal meter |
+| R4 | Plain-English viewport layer | R2 | 1–2 days | Legend, NP/CG warnings, pressure legend and micro-task banner are readable at all target widths |
+| R5 | Tutor steps for Missions 02–07 | R3 | 2–3 days | Every mission has a complete step flow whose authored solution passes its lab gate |
+| R6 | Flight Test + Black Box + Flight Coach | R2 | 3–4 days | All seven solution-preset flights pass; aft-CG flight shows a jump-to-failure frame and advice |
+| R7 | Field Manual + quiz panel + mastery | R2 | 2–3 days | All 21 quizzes grade through `gradeQuiz`; hints reveal progressively; mastery persists |
+| R8 | Final verification and polish | R1–R7 | 1–2 days | `npm test`, `npm run typecheck`, `npm run build` pass; desktop/laptop/mobile and reduced-motion checks recorded |
+
+**Total:** roughly 14–20 engineer-days. R5 and R6/R7 can overlap once R2 and the
+Mission 01 slice are stable; they touch different surfaces.
+
+### Milestone detail
+
+#### R0 — Contract audit and schema decision
+
+- Inventory the existing types and UI seams listed in `docs/AGENTS.md`.
+- Decide the smallest additive tutor contract, likely:
+  - `TutorStep`: stable id, title, short body, optional focus control, optional
+    target state/preset, optional callout conditions, completion rule.
+  - `TutorCallout`: condition over live `LabMetrics`/`ReadinessCheck`/stall
+    state, tone, plain-English text.
+  - Quiz additions: optional ordered `hints[]` and an optional worked solution
+    while keeping the existing single `hint` valid.
+- Record the decision in this file and `docs/AGENTS.md`. Do not change runtime
+  behavior in this milestone.
+
+#### R1 — Additive lesson graph and the Mission 01 script
+
+- Add optional tutor fields under `src/engine/levels/` without changing existing
+  required fields. All seven mission object literals must remain valid.
+- Author the complete Mission 01 step script as the reference implementation:
+  curiosity, prediction, observation, equation reveal, lab goal, flight preview.
+- Add pure tests for step resolution, callout conditions and hint fallback.
+- Keep the existing 88 tests green before touching presentation.
+
+#### R2 — Calm shell
+
+- Replace the current three-column cockpit with:
+  - collapsible `CourseDrawer` (missions, checkmarks, Flight/Quiz badges,
+    overall progress, Sandbox switch);
+  - `LessonPane` (step progress, Back/Next, tutor copy, goal meter);
+  - dominant stage area;
+  - `ExplorerPanel` toggle that reveals today's mission panel, control rail,
+    readiness card, plots and telemetry.
+- Keep the mode switch at the top level; Flight and Manual become real views in
+  R6/R7 rather than disabled tabs.
+- Mobile stacks lesson above stage; the drawer becomes an overlay sheet.
+- Preserve mission selection reset semantics: restore `mission.defaults`, clear
+  preset/prediction, turn sandbox off, reset the viewport.
+
+#### R3 — Guided loop and Mission 01 vertical slice
+
+- Add a step controller: current index, completion, Back/Next, progress bar, and
+  a visible `Step n of m` label.
+- Implement **Show Me** as a short interpolation from the current control value
+  to the authored target; respect `prefers-reduced-motion` by jumping directly.
+- Render reactive callouts from live `evaluateLab` output and authored
+  conditions; no callout may restate a hardcoded threshold that is absent from
+  mission data.
+- Render the goal meter from the step's `ReadinessTarget`s and the existing
+  `ReadinessCheck`s; green only when every required check passes.
+- Gate the stage and rail so only the step's focus control is emphasised; other
+  controls stay visible but secondary where the mission allows them.
+- Do not mark a mission cleared merely by advancing steps; lab clear still comes
+  from `evaluateLab(...).passed` outside sandbox.
+
+#### R4 — Plain-English viewport layer
+
+- Add a persistent, collapsible legend that names suction, pressure, lift, drag,
+  CG, NP and the stall cue in plain English.
+- Show NP and CG markers together whenever CG is relevant; explain static margin
+  in one sentence next to the warning state.
+- Add a mission micro-task banner over the stage (one sentence, dismissible) and
+  make the pressure legend toggleable.
+- Keep overlays clear of handles at mobile widths and behind the Explorer toggle
+  for dense telemetry.
+
+#### R5 — Tutor content for Missions 02–07
+
+- Reuse the Mission 01 step grammar; each mission gets four to seven steps from
+  its existing scenario, presets, targets and manual sections.
+- Every step target must be reachable with the controls unlocked at that point.
+- Add a data test that each mission has a non-empty, uniquely identified step
+  list and that the documented solution preset satisfies the final step.
+- Content review pass: one-sentence prompts, no unexplained symbols before the
+  equation step.
+
+#### R6 — Flight Test, Black Box and Coach
+
+- Build the flight spec with `aircraftForState`; run once with
+  `runFlightScenario` and evaluate once with `evaluateFlight`.
+- Render an accessible SVG flight profile (altitude and attitude vs time) with
+  stall, crash and rule-failure markers derived from the recorded frames.
+- The replay cursor is presentation-only: scrubbing must never re-simulate or
+  use wall-clock time. Support play/pause, 0.25x/0.5x/1x, frame slider and
+  **Jump to Failure** using `verdict.failure.frameIndex`.
+- Coach card shows `failure.title`, plain-English `explanation`, exact numbers
+  and `advice`, with a button back to the responsible control.
+- Persist a passing verdict with a new `markFlightPassed` helper; sandbox runs
+  remain unrecorded.
+
+#### R7 — Field Manual and quiz mastery
+
+- Render `mission.manual` sections with KaTeX. Terms with `valueMetric` show the
+  live `LabMetrics` value; terms with `control` highlight and focus that control.
+- Quiz panel renders numeric, choice and live-lab questions and grades only via
+  `gradeQuiz` with the current `LabMetrics` context.
+- Add progressive disclosure: first attempt → "Stuck? Get a Hint" → ordered
+  hints → full worked solution. Keep the existing `hint`/`explanation` fields as
+  the first fallback.
+- Add `markQuizMastery`; a mission's mastery badge requires every quiz correct at
+  least once. Progress stays under `aeroforge.track01.progress.v1`.
+
+#### R8 — Final verification and polish
+
+- Keep all existing engine tests green; add tests only for new pure helpers and
+  data invariants.
+- Run `npm test`, `npm run typecheck` and `npm run build`.
+- Browser-check desktop, laptop and mobile: drawer, step navigation, Show Me,
+  callouts, goal meter, Explorer toggle, flight replay, Jump to Failure, coach,
+  KaTeX terms, hints, quizzes and persistence after reload.
+- Check keyboard focus order, reduced motion, colour contrast and that locked
+  controls are announced as locked.
+- Update this plan's status, `docs/AGENTS.md` and `src/engine/README.md`.
+
+### Sequencing rules
+
+1. Do not start R2 before R1 lands; the shell must render real step data, not a
+   placeholder step component that later changes shape.
+2. Land the Mission 01 vertical slice (R1–R3) before authoring content for the
+   other six missions. It is the template and the usability proof.
+3. R6 and R7 may run in parallel after R2 because they do not share components
+   beyond the mode switch and progress store.
+4. Every milestone ends with the full test/typecheck/build trio. A milestone
+   that only looks right but breaks the engine contract is not complete.
+5. No new runtime dependency is expected: KaTeX, lucide-react, PixiJS and
+   Tailwind already cover the planned UI.
+
+### Definition of done for plan v2
+
+- A student with no aerospace background can complete Mission 01 without
+  external help, using only the lesson pane and the embedded viewport.
+- All seven missions have guided steps, a flight test with replay/coach, a Field
+  Manual and quizzes.
+- Every readiness, flight and quiz result still comes from the engine graders;
+  the UI owns presentation and sequencing only.
+- Lab, flight and quiz progress survives a reload; sandbox runs do not record.
+- Existing engine determinism and all tests remain intact; desktop, laptop and
+  mobile layouts are browser-verified.
+
+### Main risks
+
+- **Content authoring is the long pole.** Mitigate with the Mission 01 vertical
+  slice and a reusable step grammar rather than bespoke UI per mission.
+- **Rule duplication.** Any UI-side threshold will drift from the tested engine.
+  Callouts and goals must read `LabMetrics`, `ReadinessCheck` and `FlightVerdict`.
+- **Animation scope.** "Show Me" and flight replay can grow into a second
+  simulation. Keep replay a cursor over recorded frames and animations short.
+- **Small-screen density.** The three-pane shell must collapse to a single
+  reading column with the stage directly beneath the active step.

@@ -29,13 +29,13 @@ export default function Page() {
             TRACK 01 · AERODYNAMICS
           </span>
           <span className="rounded border border-signal/30 bg-signal/10 px-2 py-1 font-mono text-[9px] tracking-[0.16em] text-signal">
-            PHASE 01
+            PHASE 02
           </span>
         </div>
 
         <div className="flex items-center gap-2.5">
           <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-ink-dim">
-            Step 03 / Tunnel
+            Step 04 / Campaign
           </span>
           <span className="h-1.5 w-1.5 rounded-full bg-signal shadow-[0_0_9px_rgba(70,227,194,0.8)]" />
         </div>
@@ -46,13 +46,13 @@ export default function Page() {
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-deck px-4 py-2 font-mono text-[9px] uppercase tracking-[0.16em] text-ink-faint">
         <div className="flex items-center gap-2">
           <span className="h-1.5 w-1.5 rounded-full bg-signal shadow-[0_0_8px_rgba(70,227,194,0.7)]" />
-          Engine verified · 63 tests
+          Engine verified · 88 tests
         </div>
         <div className="hidden md:block">
           Next 16.4.6 · React 19.3.1 · PixiJS 8.23.0 · Tailwind 4.3.5 · KaTeX
           0.19.1
         </div>
-        <div>Step 03 · interactive viewport</div>
+        <div>Step 04 · guided campaign lab</div>
       </footer>
     </div>
   );

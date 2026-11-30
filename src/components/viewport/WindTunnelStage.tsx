@@ -97,6 +97,10 @@ export interface WindTunnelStageProps extends Latest {
   onAlphaChange: (degrees: number) => void;
   onCgChange: (fraction: number) => void;
   onFlapChange: (degrees: number) => void;
+  /** Locked handles stay inert while their mission control is closed. */
+  alphaEnabled?: boolean;
+  cgEnabled?: boolean;
+  flapEnabled?: boolean;
   resetSignal: number;
 }
 
@@ -233,6 +237,9 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
     onAlphaChange: props.onAlphaChange,
     onCgChange: props.onCgChange,
     onFlapChange: props.onFlapChange,
+    alphaEnabled: props.alphaEnabled ?? true,
+    cgEnabled: props.cgEnabled ?? true,
+    flapEnabled: props.flapEnabled ?? true,
   });
   const drawRef = useRef<(() => void) | null>(null);
   const sendRef = useRef<(() => void) | null>(null);
@@ -258,6 +265,9 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
     onAlphaChange: props.onAlphaChange,
     onCgChange: props.onCgChange,
     onFlapChange: props.onFlapChange,
+    alphaEnabled: props.alphaEnabled ?? true,
+    cgEnabled: props.cgEnabled ?? true,
+    flapEnabled: props.flapEnabled ?? true,
   };
 
   useEffect(() => {
@@ -985,9 +995,21 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
             ringRadius !== undefined &&
             Math.abs(Math.hypot(world.x, world.y) - ringRadius) <
               (coarse ? 0.16 : 0.1);
-          if (hit(point, handles.alpha) || onAlphaRing) dragging = 'alpha';
-          else if (hit(point, handles.cg)) dragging = 'cg';
-          else if (hit(point, handles.flap)) dragging = 'flap';
+          if (
+            callbacksRef.current.alphaEnabled &&
+            (hit(point, handles.alpha) || onAlphaRing)
+          )
+            dragging = 'alpha';
+          else if (
+            callbacksRef.current.cgEnabled &&
+            hit(point, handles.cg)
+          )
+            dragging = 'cg';
+          else if (
+            callbacksRef.current.flapEnabled &&
+            hit(point, handles.flap)
+          )
+            dragging = 'flap';
           else dragging = 'pan';
           canvas.setPointerCapture?.(event.pointerId);
         };

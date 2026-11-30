@@ -46,6 +46,10 @@ export interface WingSpec {
   liftSlopePerRad: number;
   stallAngleRad: number;
   recoveryAngleRad: number;
+  /** Optional plain-flap deflection used by the polar/flight path. */
+  flapDeflectionRad?: number;
+  /** Hinge position as a fraction of chord; panel geometry uses the same value. */
+  flapHingeFraction?: number;
 }
 
 export interface PolarPoint {

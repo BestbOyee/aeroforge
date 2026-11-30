@@ -154,6 +154,62 @@ describe('deterministic longitudinal flight integrator', () => {
     expect(result.final.crashed).toBe(true);
   });
 
+  it('uses a deterministic vertical gust in the recorded frames', () => {
+    const { spec, alphaRad } = trainer();
+    const gust = { amplitudeMps: 5, frequencyHz: 0, phaseRad: Math.PI / 2 };
+    const first = simulateFlight(
+      spec,
+      cruiseInitial(alphaRad),
+      levelControls,
+      0.4,
+      { gust }
+    );
+    const second = simulateFlight(
+      spec,
+      cruiseInitial(alphaRad),
+      levelControls,
+      0.4,
+      { gust }
+    );
+
+    expect(first.frames[0].gustMps).toBeCloseTo(5, 10);
+    expect(first.frames[0].alphaRad).toBeGreaterThan(alphaRad + 0.1);
+    expect(first.final).toEqual(second.final);
+    expect(first.frames).toEqual(second.frames);
+  });
+
+  it('holds a scheduled elevator/throttle after its time', () => {
+    const { spec, alphaRad } = trainer();
+    const result = simulateFlight(
+      spec,
+      cruiseInitial(alphaRad),
+      levelControls,
+      1.2,
+      {
+        controlSchedule: [
+          { timeSec: 0, elevatorRad: 0, throttle: 1 },
+          { timeSec: 0.6, elevatorRad: -0.35, throttle: 0.2 },
+        ],
+      }
+    );
+
+    const before = result.frames.find((frame) => frame.timeSec >= 0.4)!;
+    const after = result.frames.find((frame) => frame.timeSec >= 0.9)!;
+    expect(after.thrustN).toBeLessThan(before.thrustN * 0.5);
+    expect(after.thetaRad).not.toBeCloseTo(before.thetaRad, 3);
+  });
+
+  it('makes a zero-amplitude gust bit-identical to no gust', () => {
+    const { spec, alphaRad } = trainer();
+    const base = simulateFlight(spec, cruiseInitial(alphaRad), levelControls, 1);
+    const zero = simulateFlight(spec, cruiseInitial(alphaRad), levelControls, 1, {
+      gust: { amplitudeMps: 0, frequencyHz: 1.4, phaseRad: 0.3 },
+    });
+
+    expect(zero.final).toEqual(base.final);
+    expect(zero.frames).toEqual(base.frames);
+  });
+
   it('rejects invalid simulation inputs', () => {
     const { spec, alphaRad } = trainer();
     expect(() =>
@@ -171,6 +227,19 @@ describe('deterministic longitudinal flight integrator', () => {
         levelControls,
         1
       )
+    ).toThrow();
+    expect(() =>
+      simulateFlight(spec, cruiseInitial(alphaRad), levelControls, 1, {
+        controlSchedule: [
+          { timeSec: 1, elevatorRad: 0, throttle: 1 },
+          { timeSec: 0, elevatorRad: 0, throttle: 1 },
+        ],
+      })
+    ).toThrow();
+    expect(() =>
+      simulateFlight(spec, cruiseInitial(alphaRad), levelControls, 1, {
+        gust: { amplitudeMps: -1, frequencyHz: 1 },
+      })
     ).toThrow();
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, ChevronRight } from 'lucide-react';
+import { Check } from 'lucide-react';
 import type {
   ExperimentPreset,
   LabEvaluation,
@@ -12,21 +12,16 @@ export default function MissionPanel({
   mission,
   evaluation,
   presetId,
-  prediction,
   onApplyPreset,
-  onPredict,
 }: {
   mission: MissionDefinition;
   evaluation: LabEvaluation;
   presetId: string | null;
-  prediction: number | null;
   onApplyPreset: (preset: ExperimentPreset) => void;
-  onPredict: (index: number) => void;
 }) {
   const passedCount = evaluation.checks.filter((check) => check.passed).length;
   const total = evaluation.checks.length;
   const progress = (passedCount / total) * 100;
-  const predictionQuestion = mission.prediction;
 
   return (
     <>
@@ -112,54 +107,6 @@ export default function MissionPanel({
           })}
         </div>
       </section>
-
-      {predictionQuestion && (
-        <section className="border-b border-line p-4">
-          <SectionLabel>Predict first</SectionLabel>
-          <p className="mt-2 text-[12px] leading-relaxed text-ink-dim">
-            {predictionQuestion.prompt}
-          </p>
-          <div className="mt-2 space-y-1">
-            {predictionQuestion.options.map((option, index) => {
-              const chosen = prediction === index;
-              const correct = predictionQuestion.correctIndex === index;
-              const revealed = prediction !== null;
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  disabled={revealed}
-                  onClick={() => onPredict(index)}
-                  className={`flex w-full items-center gap-2 rounded border px-2.5 py-2 text-left text-[11.5px] transition-colors ${
-                    revealed && correct
-                      ? 'border-signal/40 bg-signal/10 text-signal'
-                      : chosen
-                        ? 'border-alert/40 bg-alert/10 text-alert'
-                        : revealed
-                          ? 'border-line/60 bg-void/30 text-ink-faint'
-                          : 'border-line/70 bg-void/40 text-ink-dim hover:border-line hover:text-ink'
-                  }`}
-                >
-                  {revealed && correct ? (
-                    <Check className="h-3 w-3 shrink-0" strokeWidth={2.2} />
-                  ) : (
-                    <ChevronRight className="h-3 w-3 shrink-0" strokeWidth={1.8} />
-                  )}
-                  {option}
-                </button>
-              );
-            })}
-          </div>
-          {prediction !== null && (
-            <p
-              role="status"
-              className="mt-2 rounded-md border border-line/70 bg-void/40 px-3 py-2.5 text-[11px] leading-relaxed text-ink-dim"
-            >
-              {predictionQuestion.reveal}
-            </p>
-          )}
-        </section>
-      )}
     </>
   );
 }

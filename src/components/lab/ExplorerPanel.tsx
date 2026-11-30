@@ -75,9 +75,7 @@ export default function ExplorerPanel({
   mission,
   evaluation,
   presetId,
-  prediction,
   onApplyPreset,
-  onPredict,
   state,
   metrics,
   unlocked,
@@ -105,9 +103,7 @@ export default function ExplorerPanel({
   mission: MissionDefinition;
   evaluation: LabEvaluation;
   presetId: string | null;
-  prediction: number | null;
   onApplyPreset: (preset: ExperimentPreset) => void;
-  onPredict: (index: number) => void;
   state: LabState;
   metrics: LabMetrics;
   unlocked: readonly ControlKey[];
@@ -184,9 +180,7 @@ export default function ExplorerPanel({
             mission={mission}
             evaluation={evaluation}
             presetId={presetId}
-            prediction={prediction}
             onApplyPreset={onApplyPreset}
-            onPredict={onPredict}
           />
 
           <ReadinessCard

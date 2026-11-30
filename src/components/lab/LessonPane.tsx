@@ -5,15 +5,19 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Play,
   RotateCcw,
   SlidersHorizontal,
 } from 'lucide-react';
 import katex from 'katex';
 import {
+  activeTutorCallouts,
   tutorStepChecks,
   tutorStepComplete,
   type LabEvaluation,
+  type LabState,
   type MissionDefinition,
+  type TutorCallout,
   type TutorStep,
 } from '@/engine/levels';
 import { comparatorGlyph, formatMetricValue } from './format';
@@ -21,6 +25,26 @@ import { comparatorGlyph, formatMetricValue } from './format';
 function Label({ children }: { children: ReactNode }) {
   return (
     <p className="text-[11px] font-medium text-ink-faint">{children}</p>
+  );
+}
+
+function ShowMeButton({
+  running,
+  onClick,
+}: {
+  running: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={running}
+      onClick={onClick}
+      className="inline-flex items-center gap-1.5 rounded-md border border-signal/30 bg-signal/[0.06] px-3 py-2 text-[11px] font-medium text-signal transition-colors hover:bg-signal/10 disabled:cursor-wait disabled:opacity-60"
+    >
+      <Play className="h-3 w-3" strokeWidth={2} />
+      {running ? 'Showing…' : 'Show me'}
+    </button>
   );
 }
 
@@ -34,6 +58,12 @@ function fallbackStep(mission: MissionDefinition): TutorStep {
   };
 }
 
+const CALLOUT_TONE: Record<TutorCallout['tone'], string> = {
+  signal: 'border-signal/60 text-signal/90',
+  amber: 'border-amber/70 text-amber',
+  alert: 'border-alert/70 text-alert',
+};
+
 function PredictionCheck({
   mission,
   prediction,
@@ -41,7 +71,7 @@ function PredictionCheck({
 }: {
   mission: MissionDefinition;
   prediction: number | null;
-  onPredict: (index: number) => void;
+  onPredict: (index: number | null) => void;
 }) {
   const question = mission.prediction;
 
@@ -96,12 +126,23 @@ function PredictionCheck({
         })}
       </div>
       {revealed && (
-        <p
+        <div
           role="status"
-          className="mt-3 rounded-md border border-line/60 bg-void/20 px-3 py-2.5 text-[12px] leading-relaxed text-ink-dim"
+          className="mt-3 rounded-md border border-line/60 bg-void/20 px-3 py-2.5"
         >
-          {question.reveal}
-        </p>
+          <p className="text-[12px] leading-relaxed text-ink-dim">
+            {question.reveal}
+          </p>
+          {prediction !== question.correctIndex && (
+            <button
+              type="button"
+              onClick={() => onPredict(null)}
+              className="mt-2 text-[11px] font-medium text-signal transition-colors hover:text-signal/80"
+            >
+              Try another answer
+            </button>
+          )}
+        </div>
       )}
     </section>
   );
@@ -208,17 +249,25 @@ export default function LessonPane({
   evaluation,
   stepIndex,
   prediction,
+  demoRunning,
+  nextMission,
   onStepIndexChange,
   onPredict,
   onOpenExplorer,
+  onSelectMission,
+  onRunDemo,
 }: {
   mission: MissionDefinition;
   evaluation: LabEvaluation;
   stepIndex: number;
   prediction: number | null;
+  demoRunning: boolean;
+  nextMission?: MissionDefinition;
   onStepIndexChange: (index: number) => void;
-  onPredict: (index: number) => void;
+  onPredict: (index: number | null) => void;
   onOpenExplorer: () => void;
+  onSelectMission: (missionId: number) => void;
+  onRunDemo: (demo: Partial<LabState>) => void;
 }) {
   const steps = useMemo(
     () => (mission.tutor?.length ? mission.tutor : [fallbackStep(mission)]),
@@ -227,8 +276,18 @@ export default function LessonPane({
   const safeIndex = Math.min(stepIndex, steps.length - 1);
   const step = steps[safeIndex];
   const complete = tutorStepComplete(step, evaluation.metrics);
+  const awaitingPrediction =
+    step.kind === 'predict' && prediction === null;
+  const nextLocked = !complete || awaitingPrediction;
   const isFirst = safeIndex === 0;
   const isLast = safeIndex === steps.length - 1;
+  // A completed step with success copy already explains itself in its own card.
+  const callouts =
+    complete && step.successText
+      ? []
+      : activeTutorCallouts(step, evaluation.metrics);
+  const demo =
+    step.kind === 'try' || step.kind === 'goal' ? step.demo : undefined;
 
   const equation =
     step.kind === 'equation'
@@ -260,7 +319,7 @@ export default function LessonPane({
           <div className="flex items-center gap-2">
             {evaluation.passed && (
               <span className="text-[11px] font-medium text-signal">
-                Cleared
+                {isLast ? 'Cleared' : 'Goal met'}
               </span>
             )}
             <span className="text-[11px] text-ink-faint">
@@ -290,6 +349,16 @@ export default function LessonPane({
           {step.body}
         </p>
 
+        {callouts.map((callout) => (
+          <p
+            key={callout.id}
+            role="status"
+            className={`mt-3 border-l-2 pl-3 text-[12px] leading-relaxed ${CALLOUT_TONE[callout.tone]}`}
+          >
+            {callout.text}
+          </p>
+        ))}
+
         {!mission.tutor && (
           <p className="mt-2 text-[11px] leading-relaxed text-ink-faint">
             This lesson is in brief mode for now. Use Explorer to run the
@@ -299,6 +368,16 @@ export default function LessonPane({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-5">
+        {!mission.tutor && mission.prediction && (
+          <div className="mb-4">
+            <PredictionCheck
+              mission={mission}
+              prediction={prediction}
+              onPredict={onPredict}
+            />
+          </div>
+        )}
+
         {step.kind === 'predict' && (
           <PredictionCheck
             mission={mission}
@@ -339,6 +418,15 @@ export default function LessonPane({
           <GoalMeter step={step} evaluation={evaluation} />
         )}
 
+        {step.kind === 'goal' && demo && !complete && (
+          <div className="mt-3">
+            <ShowMeButton
+              running={demoRunning}
+              onClick={() => onRunDemo(demo)}
+            />
+          </div>
+        )}
+
         {(step.kind === 'try' || step.kind === 'observe') && (
           <section
             aria-label="Try this"
@@ -357,6 +445,14 @@ export default function LessonPane({
                   'You have the idea. Continue when you are ready.'
                 : 'Move the control in the tunnel and watch the live numbers. If you need a slider, open Explorer without leaving the lesson.'}
             </p>
+            {step.kind === 'try' && demo && !complete && (
+              <div className="mt-3">
+                <ShowMeButton
+                  running={demoRunning}
+                  onClick={() => onRunDemo(demo)}
+                />
+              </div>
+            )}
           </section>
         )}
 
@@ -370,6 +466,29 @@ export default function LessonPane({
               The flight test is not open yet. For now, keep tuning the wing in
               the tunnel and watch how lift changes.
             </p>
+          </section>
+        )}
+
+        {step.kind === 'recap' && (
+          <section
+            aria-label="Lesson recap"
+            className="rounded-lg border border-signal/25 bg-signal/[0.05] p-4"
+          >
+            <Label>What you learned</Label>
+            <ul className="mt-2.5 space-y-2">
+              {step.points.map((point) => (
+                <li
+                  key={point}
+                  className="flex gap-2 text-[12.5px] leading-relaxed text-ink-dim"
+                >
+                  <Check
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-signal"
+                    strokeWidth={2.2}
+                  />
+                  {point}
+                </li>
+              ))}
+            </ul>
           </section>
         )}
 
@@ -402,7 +521,16 @@ export default function LessonPane({
             <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.7} />
             Explorer
           </button>
-          {isLast ? (
+          {isLast && step.kind === 'recap' && nextMission ? (
+            <button
+              type="button"
+              onClick={() => onSelectMission(nextMission.id)}
+              className="flex items-center justify-center gap-1 rounded-md border border-signal/30 bg-signal/10 px-2 py-2.5 text-xs font-medium text-signal transition-colors hover:bg-signal/15"
+            >
+              Next lesson
+              <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.8} />
+            </button>
+          ) : isLast ? (
             <button
               type="button"
               onClick={() => onStepIndexChange(0)}
@@ -414,14 +542,28 @@ export default function LessonPane({
           ) : (
             <button
               type="button"
-              onClick={() => onStepIndexChange(safeIndex + 1)}
-              className="flex items-center justify-center gap-1 rounded-md border border-signal/30 bg-signal/10 px-2 py-2.5 text-xs font-medium text-signal transition-colors hover:bg-signal/15"
+              disabled={nextLocked}
+              aria-describedby={nextLocked ? 'step-gate-note' : undefined}
+              onClick={() => {
+                if (!nextLocked) onStepIndexChange(safeIndex + 1);
+              }}
+              className="flex items-center justify-center gap-1 rounded-md border border-signal/30 bg-signal/10 px-2 py-2.5 text-xs font-medium text-signal transition-colors hover:bg-signal/15 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-signal/10"
             >
               Next
               <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.8} />
             </button>
           )}
         </div>
+        {nextLocked && !isLast && (
+          <p
+            id="step-gate-note"
+            className="mt-2 text-center text-[10.5px] text-ink-faint"
+          >
+            {awaitingPrediction
+              ? 'Answer the prediction to continue.'
+              : 'Meet the step goal to continue.'}
+          </p>
+        )}
       </div>
     </section>
   );

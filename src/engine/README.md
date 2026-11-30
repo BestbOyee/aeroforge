@@ -4,7 +4,7 @@ Pure TypeScript. No React, no DOM, no PixiJS imports. Everything here must run
 under `vitest` in a node environment and produce identical output for identical
 inputs.
 
-Modules implemented through roadmap R1 (97 passing tests):
+Modules implemented through roadmap R3.5 (100 passing tests):
 
 | File                   | Responsibility                                                |
 | ---------------------- | ------------------------------------------------------------- |

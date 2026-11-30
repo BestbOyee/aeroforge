@@ -128,7 +128,8 @@ export type TutorStepKind =
   | 'observe'
   | 'equation'
   | 'goal'
-  | 'flight';
+  | 'flight'
+  | 'recap';
 
 /**
  * Declarative condition over the canonical lab metrics. `all`/`any` compose so
@@ -173,6 +174,8 @@ export interface TutorPredictStep extends TutorStepBase {
 
 export interface TutorObserveStep extends TutorStepBase {
   kind: 'observe';
+  /** Optional live-lab gate, same contract as a try step. */
+  completeWhen?: TutorCondition;
 }
 
 export interface TutorEquationStep extends TutorStepBase {
@@ -191,13 +194,20 @@ export interface TutorFlightStep extends TutorStepBase {
   kind: 'flight';
 }
 
+/** Closing step: short takeaways, then the next lesson. */
+export interface TutorRecapStep extends TutorStepBase {
+  kind: 'recap';
+  points: readonly string[];
+}
+
 export type TutorStep =
   | TutorTryStep
   | TutorPredictStep
   | TutorObserveStep
   | TutorEquationStep
   | TutorGoalStep
-  | TutorFlightStep;
+  | TutorFlightStep
+  | TutorRecapStep;
 
 export type FlightMetricKey =
   | 'crashed'

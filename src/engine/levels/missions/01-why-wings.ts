@@ -229,15 +229,21 @@ export const mission01: MissionDefinition = {
       kind: 'predict',
       title: 'Predict before you test',
       body:
-        'Before you add speed, make a quick guess: if the air moves twice as fast, what happens to lift?',
+        'Make a quick guess before you touch the controls. Then watch what the air does.',
     },
     {
       id: 'm1-observe-lift',
       kind: 'observe',
       title: 'Watch lift beat weight',
       body:
-        'Raise Wing Tilt slowly and watch the Wing lift number. Stop before the red stall warning appears.',
+        "Keep raising Wing Tilt until Wing lift passes the plane's 11.8 kN weight. Stop before the airflow breaks away.",
       controls: ['alpha'],
+      completeWhen: {
+        all: [
+          { metric: 'liftN', comparator: 'min', value: REQUIRED_LIFT_N },
+          { metric: 'stalled', comparator: 'eq', value: false },
+        ],
+      },
       callouts: [
         {
           id: 'm1-lift-beats-weight',
@@ -296,11 +302,17 @@ export const mission01: MissionDefinition = {
       ],
     },
     {
-      id: 'm1-flight-rotation',
-      kind: 'flight',
-      title: 'Take it to the runway',
+      id: 'm1-recap',
+      kind: 'recap',
+      title: 'What you just learned',
       body:
-        'You have a wing that can make takeoff lift. The flight test will let you try it in the air.',
+        'You can now explain why a wing lifts, and what happens when you ask it to tilt too far.',
+      points: [
+        'Tilting the wing turns the air downward, and the wing is pushed up.',
+        'The dark blue patch on top is low pressure; that suction does the lifting.',
+        'Lift climbs with speed squared: twice the airspeed gives four times the lift.',
+        'Past the stall point the airflow breaks away and lift stops keeping up.',
+      ],
     },
   ],
 };

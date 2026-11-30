@@ -59,9 +59,9 @@ export function tutorStepChecks(
 }
 
 /**
- * Whether the step's live-lab gate is satisfied. Non-gated steps (prediction,
- * observation, equation, flight) are always advanceable; try steps may opt into
- * a condition, and goal steps require every authored target.
+ * Whether the step's live-lab gate is satisfied. Ungated steps (prediction,
+ * equation, flight, recap) are always advanceable; try and observe steps may
+ * opt into a condition, and goal steps require every authored target.
  */
 export function tutorStepComplete(
   step: TutorStep,
@@ -70,7 +70,7 @@ export function tutorStepComplete(
   if (step.kind === 'goal') {
     return checkTargets(metrics, step.targets).every((check) => check.passed);
   }
-  if (step.kind === 'try' && step.completeWhen) {
+  if ((step.kind === 'try' || step.kind === 'observe') && step.completeWhen) {
     return evaluateTutorCondition(step.completeWhen, metrics);
   }
   return true;

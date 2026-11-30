@@ -332,7 +332,7 @@ campaign data are not rewritten.
 | Campaign data | 7 missions with defaults, presets, readiness targets, flight scenarios, manual sections, 21 quizzes |
 | Graders | `evaluateLab`, `runFlightScenario` + `evaluateFlight`, `gradeQuiz` |
 | Lab shell | mission bar, mode switch placeholder, gated control rail, presets, prediction, readiness card, polar plots, progress persistence |
-| Verification | 97 tests across 18 files after R1; typecheck and production build pass |
+| Verification | 100 tests across 18 files after R3.5; typecheck and production build pass |
 
 ### What is missing versus what already supports it
 
@@ -368,12 +368,19 @@ Mission 01 slice are stable; they touch different surfaces.
 
 **Roadmap status (2026-11-29):** R0, R1 and R2 are complete. The additive tutor
 contract, Mission 01 lesson graph, progressive quiz hints and pure tests are in
-place; the suite is 97 tests across 18 files. The calm course drawer, lesson
+place; the suite is 100 tests across 18 files. The calm course drawer, lesson
 pane, workspace bar and Explorer shell are wired, and the post-R2 polish split
-`/` home from `/lab` with mission deep links and a trimmed viewport HUD. R3 —
-completion gating, Show Me and reactive callouts for the Mission 01 slice — is
-next. The shell was browser-verified at 1366×768, 1280×768, 1024×768 and
-390×844 with no horizontal overflow.
+`/` home from `/lab` with mission deep links and a trimmed viewport HUD. R3 and
+R3.5 are delivered: Show Me, a gated prediction, live callouts, a gated observe
+step, a recap close and the Goal met/Cleared badge. The shell was
+browser-verified at 1366×768, 1280×768, 1024×768 and 390×844 with no horizontal
+overflow.
+
+A second browser pass on 2026-11-29 (1440×900, 1280×800, 1024×768, 390×844,
+all six Mission 01 steps) found the gaps that shaped R3.5 and R4. They are
+recorded, with the revised scope, in "Revised plan after browser review" at the
+end of this file. R3.5 is delivered except the phone stage-above-fold item,
+which moves into R4.
 
 ### Milestone detail
 
@@ -442,8 +449,9 @@ next. The shell was browser-verified at 1366×768, 1280×768, 1024×768 and
   the Sandbox switch. It is static at 1280px and above; below that it is a fixed
   overlay so a 1024px laptop does not lose most of the stage.
 - `LessonPane` is the centre-left lesson column: `Step n of m`, progress bar,
-  Back/Explorer/Next/Review, tutor copy, mission prediction, equation reveal
-  and the goal meter. Missions without a tutor field fall back to a one-step
+  Back/Explorer/Next/Review, tutor copy, mission prediction, equation reveal,
+  the goal meter, Show Me when a step authors `demo`, and gated Next for
+  `try`/`goal` steps. Missions without a tutor field fall back to a one-step
   brief built from `mission.objective` and `mission.targets`.
 - `WorkspaceBar` owns the explicit Home link, mission context, Lessons toggle
   and Explorer toggle. There is no Flight/Manual mode switch until R6/R7.
@@ -472,7 +480,7 @@ next. The shell was browser-verified at 1366×768, 1280×768, 1024×768 and
 - The stage HUD is now a four-stat row, a compact airflow label, a small
   pressure legend and zoom controls. FPS/WebGL/DPR/solver badges, corner
   brackets, long drag hints and the per-second telemetry re-render were removed.
-- Typecheck, 97 tests and the production build pass. Visual verification
+- Typecheck, 98 tests and the production build pass. Visual verification
   (2026-11-29): `/` and `/lab` were checked at 1366×768,
   1280×768, 1024×768 and 390×844 with headless Chrome and CDP mobile emulation.
   Every check reported `scrollWidth === innerWidth` and no overflowing elements.
@@ -491,6 +499,23 @@ next. The shell was browser-verified at 1366×768, 1280×768, 1024×768 and
   conditions; no callout may restate a hardcoded threshold that is absent from
   mission data.
 - Use the existing R2 goal meter for step gating and the green ready state.
+
+**R3 partial delivery (2026-11-29):** (superseded in part by the browser review
+below — callouts, prediction gating and the step-6 stub move to R3.5.)
+
+- Show Me interpolates the authored numeric `demo` fields over 800ms with cubic
+  easing; non-numeric fields apply immediately. User input, step changes and
+  mission changes cancel the animation. `prefers-reduced-motion: reduce` applies
+  the demo immediately.
+- Next is disabled for gated `try`/`goal` steps until `tutorStepComplete` is
+  true. A footer note explains the lock.
+- Every authored demo target has a pure test proving it satisfies its own step
+  gate; the suite is 98 tests across 18 files.
+- Browser-verified at 1366×768 and 390×844 with no horizontal overflow: step 1
+  locks, Show Me reaches 8° and unlocks Next; the goal step locks at 2/3 and
+  unlocks at 3/3 after its demo. The reduced-motion path jumps immediately at
+  100ms.
+- Reactive callouts remain.
 - Gate the stage and rail so only the step's focus control is emphasised; other
   controls stay visible but secondary where the mission allows them.
 - Do not mark a mission cleared merely by advancing steps; lab clear still comes
@@ -590,3 +615,140 @@ next. The shell was browser-verified at 1366×768, 1280×768, 1024×768 and
   simulation. Keep replay a cursor over recorded frames and animations short.
 - **Small-screen density.** The three-pane shell must collapse to a single
   reading column with the stage directly beneath the active step.
+
+## Revised plan after browser review (2026-11-29)
+
+**Status:** adopted 2026-11-29 after driving `/` and `/lab` in headless Chrome
+at 1440×900, 1280×800, 1024×768 and 390×844, covering all six Mission 01 steps,
+Show Me, gated Next, the goal meter, the course drawer, Explorer and Missions
+02/03. It replaces nothing in the engine contract or R6–R8; it inserts **R3.5**
+before R4 and re-scopes R4 around the evidence below.
+
+### What the pass confirmed
+
+- The core loop reads well. Show Me animates α from 4° to 8° in about 800 ms,
+  "Your turn" becomes "Nice work", Next unlocks, and the goal meter goes
+  2 of 3 → 3 of 3 with **Cleared** in the header.
+- The course drawer, Explorer and the 1024/1280 breakpoints behave as designed;
+  no page exceeded its viewport width at any tested size.
+
+### What the pass exposed
+
+| #  | Finding | Evidence |
+| -- | ------- | -------- |
+| B1 | Prediction is decorative and duplicated | Step 2 shows the question in the lesson and again in Explorer under "Predict first". Next is enabled before an answer (`nextDisabled: false`), so the check can be skipped. |
+| B2 | Authored callouts never render | Mission 01 authors three callouts on `m1-observe-lift` and one on `m1-goal-rotation`; `activeTutorCallouts` is tested but imported by no component. The only stall feedback is an 11 px stage chip. |
+| B3 | Mission 01 ends on a stub | Step 6 reads "The flight test is not open yet." while the header already says **Cleared** from step 5, so the first lesson's finale is a promise the build cannot keep. |
+| B4 | The phone separates prompt from wing | At 390×844 the lesson pane ends at 525 px and the canvas starts at 578 px (676 px on the goal step), so the student is told to watch lift while the wing is below the fold. |
+| B5 | The desktop lesson pane is mostly empty | The pane is 390 × 844, content ends between 350 and 600 px, and the nav is pinned at 822 px — 200–450 px of dead column on every step. |
+| B6 | Wing annotations collide | CP%, CG%, the drag arrow and the flap knob converge on the trailing edge; at 1024 and 390 the CP label sits on the chord and close to CG. The α-handle line also crosses the lift arrow. |
+| B7 | Type is small at laptop distance | Stat labels are 10 px mono uppercase; the stage status chip and pressure legend are 11 px. |
+| B8 | Missions 02–07 speak in internal voice | The fallback step says "This lesson is in brief mode for now." and shows `Step 1 of 1` with Review. Their prediction only exists inside Explorer. |
+
+### Revised order
+
+| ID  | Milestone | Change | Estimate |
+| --- | --------- | ------ | -------- |
+| R3.5 | Make Mission 01 honest | new, before R4 | 1 day |
+| R4 | Viewport legibility | re-scoped with B4–B7 | 2 days |
+| R5 | Tutor content for Missions 02–07 | unchanged scope plus B8 copy cleanup | 2–3 days |
+| R6 | Flight Test, Black Box, Flight Coach | unchanged; also replaces R3.5's recap | 3–4 days |
+| R7 | Field Manual, quizzes, mastery | unchanged | 2–3 days |
+| R8 | Verification | adds the R3.5/R4 checks | 1–2 days |
+
+### R3.5 — Make Mission 01 honest
+
+1. **One prediction surface.** Extract the prediction UI into a single
+   `PredictionCheck`; render it for the `predict` step and for tutor-less
+   fallback briefs. Delete the Explorer copy in `MissionPanel` so one question
+   is never asked in two places. Keep `prediction` state in `TunnelLaboratory`.
+2. **Gate the prediction.** Next stays disabled until `prediction !== null`.
+   Keep the current reveal, and allow one retry rather than a dead end. This is
+   a UI gate only; no engine or grader change.
+3. **Render callouts.** Under the step body, render
+   `activeTutorCallouts(step, evaluation.metrics)` as a compact tone-coloured
+   strip (signal / amber / alert). Do not float them over the canvas: the stage
+   is already dense and a strip cannot collide with handles.
+4. **Make step 3 a task.** Give `m1-observe-lift` a `completeWhen` (for example
+   `liftN ≥ 8 kN` while attached) and gate Next, so "watch lift beat weight" is
+   something the student does, not a paragraph they read.
+5. **Replace the step-6 stub.** Until R6 lands, close Mission 01 with a recap
+   step (lift, angle, suction, stall) plus "Next: The Edge of Stall". No "not
+   open yet" copy in a final step.
+6. **Keep prompt and wing together on phones.** Below `lg`, collapse the lesson
+   body to title, two lines and one action, or pin the stage above the step
+   actions, so the canvas top is within the first 400 px at 390×844. Make the
+   footer action row sticky while the stage is on screen.
+7. **Decide the Cleared moment.** `evaluateLab(...).passed` stays the only
+   source of lab clear, but the course badge should not read **Cleared** before
+   the final step while that step still has content. Simplest: show "Goal met"
+   until the last step, then "Cleared".
+
+**Exit gate:** at 1440 and 390, a new student can finish Mission 01 with one
+prediction answer, a callout that changes at stall, a gated observe step and a
+real closing step; Next never bypasses a prediction; no step shows the same
+question twice.
+
+### R4 — Viewport legibility (revised)
+
+- De-collide wing annotations: CP and CG share one callout rail with leader
+  lines, or CP fades while CG is highlighted; hide the drag arrow and flap-knob
+  labels unless the active step unlocks that control.
+- Default framing: chord at about 40% of stage width at 1280 and above
+  (currently about 30%), with the α track and handles inside a 24 px inset.
+- Stall cue: keep the chip, add a short red callout and a stronger visual on the
+  separated flow, and pull the eye to it the moment `metrics.stalled` flips.
+- Focus-control emphasis: the active step's `controls[]` are emphasised
+  everywhere; open Explorer automatically only when the step needs a rail-only
+  control (speed, altitude, shape).
+- Legend: one plain-English line (suction pulls up, orange pushes, red means
+  broken airflow) plus the toggleable pressure ramp, at 11 px minimum.
+- Stat row labels from 10 px to 11 px sentence case; mono reserved for values.
+
+**Exit gate:** no overlapping wing labels at 390, 1024 or 1440; chord at least
+40% of stage width at 1280; stall read as obvious within a second without
+reading the chip; each step's focus control identifiable at a glance.
+
+### R5–R8 deltas
+
+- **R5:** also remove "brief mode" copy, give tutor-less lessons their
+  prediction inside the lesson, and give the fallback step a real start action
+  instead of Review.
+- **R6:** on landing, replace the R3.5 recap step with the real Flight Test hand-off.
+- **R7:** unchanged.
+- **R8:** add checks for prediction gating, callout tone changes, stage-above-fold
+  at 390×844, annotation collision and "one question, one place".
+
+### Decisions
+
+- Callouts live in the lesson column, never over the canvas.
+- One prediction component with one owner; Explorer never asks a question.
+- Animations stay 800 ms, cancellable and reduced-motion aware. No second
+  simulation is introduced for Show Me, the recap or the stall cue.
+- The stage stays the visual source of truth; no duplicate numeric readouts are
+  added to the lesson pane.
+
+### R3.5 delivery (2026-11-29)
+
+- `TutorRecapStep` (`kind: 'recap'`, `points[]`) was added to the additive
+  contract; `TutorObserveStep` gained the same optional `completeWhen` as a try
+  step. No existing field changed.
+- `PredictionCheck` is the only prediction surface: the `predict` step and the
+  tutor-less fallback brief. `MissionPanel` no longer asks it. Next is locked
+  while the answer is `null`; a wrong answer reveals the explanation and offers
+  "Try another answer", which clears the answer and re-locks Next.
+- Callouts render from `activeTutorCallouts` as a tone strip under the step
+  body, and are suppressed when a completed step already shows `successText`.
+- `m1-observe-lift` gates on `liftN ≥ 11.8 kN` while attached, so step 3 is a
+  task. Because that equals the mission goal, `m1-goal-rotation` can open at
+  3 of 3; it is the formal confirmation of the gate rather than a new push.
+- Step 6 is the authored recap with four points. The footer becomes "Next
+  lesson" → Mission 02. The `flight` kind stays in the contract for R6 but is
+  unused.
+- The lesson badge reads **Goal met** until the final step, then **Cleared**.
+- Verified with 100 tests across 18 files, `npm run typecheck` and
+  `npm run build`. A 1440×900 browser run covered the lock, a wrong answer, the
+  retry, the observe callout at 12.6°, the already-met goal step, the recap and
+  the Mission 02 hand-off; 390×844 still has no horizontal overflow.
+- **Still open:** the phone stage-above-fold layout (item 6 above). It is folded
+  into R4 rather than claimed as delivered.

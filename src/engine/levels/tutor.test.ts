@@ -124,12 +124,46 @@ describe('tutor step progress', () => {
     expect(tutorStepComplete(tryStep, tilted)).toBe(true);
   });
 
+  it('gates the observation step on lift beating weight', () => {
+    const observe = mission.tutor?.find(
+      (step) => step.id === 'm1-observe-lift'
+    );
+    expect(observe).toBeDefined();
+    if (!observe || observe.kind !== 'observe') {
+      throw new Error('Observe step missing.');
+    }
+
+    const tiltedOnly = evaluateLab(mission, {
+      ...mission.defaults,
+      alphaDeg: 8,
+    }).metrics;
+    expect(tutorStepComplete(observe, baseline)).toBe(false);
+    expect(tutorStepComplete(observe, tiltedOnly)).toBe(false);
+    expect(tutorStepComplete(observe, solved)).toBe(true);
+  });
+
   it('allows non-gated tutor steps to advance', () => {
     const predict = mission.tutor?.find((step) => step.kind === 'predict');
     expect(predict).toBeDefined();
     if (!predict) throw new Error('Prediction step missing.');
     expect(tutorStepComplete(predict, baseline)).toBe(true);
     expect(tutorStepTargets(predict)).toEqual([]);
+  });
+
+  it('makes every authored demo satisfy its own step gate', () => {
+    const demos = (mission.tutor ?? []).filter(
+      (step) => (step.kind === 'try' || step.kind === 'goal') && step.demo
+    );
+    expect(demos.length).toBeGreaterThan(0);
+
+    for (const step of demos) {
+      if (step.kind !== 'try' && step.kind !== 'goal') continue;
+      const metrics = evaluateLab(mission, {
+        ...mission.defaults,
+        ...step.demo,
+      }).metrics;
+      expect(tutorStepComplete(step, metrics), step.id).toBe(true);
+    }
   });
 });
 
@@ -144,7 +178,7 @@ describe('Mission 01 tutor script', () => {
       'observe',
       'equation',
       'goal',
-      'flight',
+      'recap',
     ]);
 
     for (const step of steps) {
@@ -155,6 +189,19 @@ describe('Mission 01 tutor script', () => {
         expect(mission.unlockedControls).toContain(control);
       }
     }
+  });
+
+  it('closes with authored recap points instead of a flight stub', () => {
+    const steps = mission.tutor ?? [];
+    const recap = steps[steps.length - 1];
+    expect(recap?.kind).toBe('recap');
+    if (!recap || recap.kind !== 'recap') {
+      throw new Error('Recap step missing.');
+    }
+
+    expect(recap.points.length).toBeGreaterThanOrEqual(3);
+    expect(recap.points.every((point) => point.length > 0)).toBe(true);
+    expect(tutorStepComplete(recap, baseline)).toBe(true);
   });
 
   it('points the equation step at a real manual equation', () => {

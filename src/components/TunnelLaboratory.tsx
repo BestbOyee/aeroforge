@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import katex from 'katex';
 import WindTunnelStage from './viewport/WindTunnelStage';
 import CourseDrawer from './lab/CourseDrawer';
@@ -44,6 +44,26 @@ const EMPTY_PROGRESS: TrackProgress = {
   flightPassed: [],
   quizMastery: [],
 };
+const DEMO_DURATION_MS = 800;
+
+type NumericLabKey =
+  | 'alphaDeg'
+  | 'speedMps'
+  | 'flapDeg'
+  | 'altitudeM'
+  | 'cgFraction';
+
+const DEMO_NUMERIC_KEYS: readonly NumericLabKey[] = [
+  'alphaDeg',
+  'speedMps',
+  'flapDeg',
+  'altitudeM',
+  'cgFraction',
+];
+
+function roundDemoValue(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
 
 function Stat({
   label,
@@ -93,6 +113,8 @@ export default function TunnelLaboratory() {
   const [showForces, setShowForces] = useState(true);
   const [resetSignal, setResetSignal] = useState(0);
   const [stepIndex, setStepIndex] = useState(0);
+  const [demoRunning, setDemoRunning] = useState(false);
+  const demoRafRef = useRef<number | null>(null);
   const [isWide, setIsWide] = useState(true);
   const [desktopDrawerOpen, setDesktopDrawerOpen] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -110,6 +132,15 @@ export default function TunnelLaboratory() {
   useEffect(() => {
     setProgress(loadProgress());
   }, []);
+
+  useEffect(
+    () => () => {
+      if (demoRafRef.current !== null) {
+        cancelAnimationFrame(demoRafRef.current);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     const media = window.matchMedia('(min-width: 1280px)');
@@ -248,7 +279,81 @@ export default function TunnelLaboratory() {
   const activeStepCount = mission.tutor?.length ?? 0;
   const nextMission = CAMPAIGN.find((item) => item.id === mission.id + 1);
 
+  function cancelDemo() {
+    if (demoRafRef.current !== null) {
+      cancelAnimationFrame(demoRafRef.current);
+      demoRafRef.current = null;
+    }
+    setDemoRunning(false);
+  }
+
+  function runDemo(demo: Partial<LabState>) {
+    cancelDemo();
+    setPresetId(null);
+
+    const immediate: Partial<LabState> = {};
+    if (demo.airfoilCode !== undefined) {
+      immediate.airfoilCode = demo.airfoilCode;
+    }
+
+    const targets: { key: NumericLabKey; from: number; to: number }[] = [];
+    for (const key of DEMO_NUMERIC_KEYS) {
+      const to = demo[key];
+      if (typeof to === 'number') {
+        targets.push({ key, from: labState[key], to });
+      }
+    }
+
+    if (Object.keys(immediate).length > 0) {
+      setLabState((state) => ({ ...state, ...immediate }));
+    }
+    if (targets.length === 0) return;
+
+    const reduceMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches;
+    if (reduceMotion) {
+      setLabState((state) => {
+        const next = { ...state };
+        for (const { key, to } of targets) next[key] = to;
+        return next;
+      });
+      return;
+    }
+
+    const start = performance.now();
+    setDemoRunning(true);
+
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / DEMO_DURATION_MS);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setLabState((state) => {
+        const next = { ...state };
+        for (const { key, from, to } of targets) {
+          next[key] =
+            progress >= 1 ? to : roundDemoValue(from + (to - from) * eased);
+        }
+        return next;
+      });
+
+      if (progress < 1) {
+        demoRafRef.current = requestAnimationFrame(tick);
+      } else {
+        demoRafRef.current = null;
+        setDemoRunning(false);
+      }
+    };
+
+    demoRafRef.current = requestAnimationFrame(tick);
+  }
+
+  function changeStep(index: number) {
+    cancelDemo();
+    setStepIndex(index);
+  }
+
   function selectMission(id: number) {
+    cancelDemo();
     const next = missionById(id);
     setMissionId(id);
     setLabState({ ...next.defaults });
@@ -262,11 +367,13 @@ export default function TunnelLaboratory() {
   }
 
   function updateState(patch: Partial<LabState>) {
+    cancelDemo();
     setLabState((state) => ({ ...state, ...patch }));
     setPresetId(null);
   }
 
   function applyPreset(preset: (typeof mission.presets)[number]) {
+    cancelDemo();
     setLabState(stateForPreset(mission, preset));
     setPresetId(preset.id);
   }
@@ -346,9 +453,13 @@ export default function TunnelLaboratory() {
             evaluation={evaluation}
             stepIndex={stepIndex}
             prediction={prediction}
-            onStepIndexChange={setStepIndex}
+            demoRunning={demoRunning}
+            nextMission={nextMission}
+            onStepIndexChange={changeStep}
             onPredict={setPrediction}
             onOpenExplorer={openExplorer}
+            onSelectMission={selectMission}
+            onRunDemo={runDemo}
           />
 
           <section className="flex min-h-[440px] flex-1 flex-col bg-void p-4 lg:min-h-0">
@@ -428,9 +539,7 @@ export default function TunnelLaboratory() {
           mission={mission}
           evaluation={evaluation}
           presetId={presetId}
-          prediction={prediction}
           onApplyPreset={applyPreset}
-          onPredict={setPrediction}
           state={labState}
           metrics={metrics}
           unlocked={unlocked}

@@ -215,12 +215,7 @@ function makeLabel(
 
 export default function WindTunnelStage(props: WindTunnelStageProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
-  const probeRef = useRef<HTMLSpanElement | null>(null);
-  const [renderer, setRenderer] = useState({
-    status: 'initializing' as 'initializing' | 'online' | 'failed',
-    fps: 0,
-    resolution: 1,
-  });
+  const [rendererFailed, setRendererFailed] = useState(false);
   const [field, setField] = useState<{
     status: 'idle' | 'loading' | 'ready' | 'failed';
     cols: number;
@@ -1016,13 +1011,6 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
 
         const onPointerMove = (event: PointerEvent) => {
           const point = localPoint(event);
-          const rect = canvas.getBoundingClientRect();
-          const inside =
-            point.x >= 0 &&
-            point.y >= 0 &&
-            point.x <= rect.width &&
-            point.y <= rect.height;
-
           const scale = baseScaleRef.current * viewRef.current.zoom;
           const world = screenToWorld(point.x, point.y, scale);
           const latest = latestRef.current;
@@ -1058,28 +1046,12 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
             scheduleDraw();
           }
 
-          if (!dragging && inside && probeRef.current) {
-            if (latest.solution.insideBody(world.x, world.y)) {
-              probeRef.current.textContent = 'Cp —  ·  inside body';
-            } else {
-              const velocity = latest.solution.velocityAt(world.x, world.y);
-              const ratio = Math.hypot(velocity.x, velocity.y) / latest.solution.speedMps;
-              const cp = 1 - ratio * ratio;
-              probeRef.current.textContent = `Cp ${cp.toFixed(3)}  ·  V ${ratio.toFixed(2)} U∞`;
-            }
-          }
         };
 
         const onPointerUp = (event: PointerEvent) => {
           dragging = null;
           if (canvas.hasPointerCapture?.(event.pointerId)) {
             canvas.releasePointerCapture(event.pointerId);
-          }
-        };
-
-        const onPointerLeave = () => {
-          if (!dragging && probeRef.current) {
-            probeRef.current.textContent = 'Cp —  ·  hover the field';
           }
         };
 
@@ -1105,7 +1077,6 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
         canvas.addEventListener('pointerdown', onPointerDown);
         window.addEventListener('pointermove', onPointerMove);
         window.addEventListener('pointerup', onPointerUp);
-        canvas.addEventListener('pointerleave', onPointerLeave);
         canvas.addEventListener('wheel', onWheel, { passive: false });
         canvas.addEventListener('dblclick', onDoubleClick);
 
@@ -1113,7 +1084,6 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
           canvas.removeEventListener('pointerdown', onPointerDown);
           window.removeEventListener('pointermove', onPointerMove);
           window.removeEventListener('pointerup', onPointerUp);
-          canvas.removeEventListener('pointerleave', onPointerLeave);
           canvas.removeEventListener('wheel', onWheel);
           canvas.removeEventListener('dblclick', onDoubleClick);
         });
@@ -1122,9 +1092,7 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
         observer.observe(host);
 
         instance.ticker.maxFPS = 60;
-        let frames = 0;
         let particlesDrawn = false;
-        let sampleStart = performance.now();
         instance.ticker.add((ticker) => {
           if (!reduceMotion) {
             phase = (phase + ticker.deltaMS * 0.000075) % 1;
@@ -1134,28 +1102,12 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
             drawParticles();
             particlesDrawn = true;
           }
-          frames += 1;
-          const now = performance.now();
-          if (now - sampleStart > 900) {
-            const fps = Math.round((frames * 1000) / (now - sampleStart));
-            frames = 0;
-            sampleStart = now;
-            if (!disposed) {
-              setRenderer({
-                status: 'online',
-                fps,
-                resolution: Math.min(2, window.devicePixelRatio || 1),
-              });
-            }
-          }
         });
 
         draw();
       } catch (error) {
         console.error('[AeroForge] viewport renderer failed to start', error);
-        if (!disposed) {
-          setRenderer((prev) => ({ ...prev, status: 'failed', fps: 0 }));
-        }
+        if (!disposed) setRendererFailed(true);
       }
     };
 
@@ -1171,19 +1123,6 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
     };
   }, []);
 
-  const dotClass =
-    renderer.status === 'online'
-      ? 'bg-signal shadow-[0_0_9px_rgba(70,227,194,0.85)]'
-      : renderer.status === 'failed'
-        ? 'bg-alert shadow-[0_0_9px_rgba(255,107,129,0.8)]'
-        : 'bg-amber shadow-[0_0_9px_rgba(255,194,102,0.8)]';
-  const fpsTone =
-    renderer.fps >= 50
-      ? 'text-signal'
-      : renderer.fps >= 40
-        ? 'text-amber'
-        : 'text-alert';
-
   return (
     <div className="relative h-full w-full overflow-hidden rounded-[10px] border border-line bg-[#04070d]">
       <div
@@ -1193,47 +1132,20 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
         aria-label={`Wind tunnel at ${(props.alphaRad * DEG).toFixed(1)} degrees angle of attack; lift coefficient ${props.solution.cl.toFixed(2)}; drag coefficient ${props.dragCoefficient.toFixed(3)}; centre of gravity ${(props.cgFraction * 100).toFixed(0)} percent chord.`}
       />
 
-      {renderer.status === 'failed' && (
+      {rendererFailed && (
         <div className="absolute inset-0 bg-[linear-gradient(rgba(26,39,64,0.35)_1px,transparent_1px),linear-gradient(90deg,rgba(26,39,64,0.35)_1px,transparent_1px)] bg-[size:44px_44px]" />
       )}
 
-      <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2 rounded border border-line/80 bg-void/75 px-2 py-1 backdrop-blur-sm">
-        <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />
-        <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-ink-dim">
-          Solver {renderer.status}
-        </span>
-      </div>
-
-      <div className="pointer-events-none absolute right-3 top-3 flex items-center gap-3 rounded border border-line/80 bg-void/75 px-2 py-1 font-mono text-[9px] tracking-[0.14em] text-ink-faint backdrop-blur-sm">
-        <span
-          className={
-            renderer.status === 'online' ? fpsTone : 'text-ink-faint'
-          }
-        >
-          {renderer.status === 'online' ? `${renderer.fps} FPS` : '— FPS'}
-        </span>
-        <span>WebGL 2</span>
-        <span>DPR {renderer.resolution.toFixed(1)}</span>
-      </div>
-
       {props.showPressure && (
-        <div className="pointer-events-none absolute left-3 top-12 w-[188px] rounded border border-line/70 bg-void/75 p-2 backdrop-blur-sm">
-          <div className="flex items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-[0.16em] text-ink-faint">
-            <span>Cp field</span>
-            <span
-              className={
-                field.status === 'failed' ? 'text-alert' : 'text-signal'
-              }
-            >
-              {field.status === 'loading' || field.status === 'idle'
-                ? 'solving'
-                : field.status === 'failed'
-                  ? 'error'
-                  : 'live'}
+        <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border border-line/60 bg-void/75 px-3 py-2 backdrop-blur-sm">
+          <div className="flex items-center justify-between gap-4 text-[10px] text-ink-faint">
+            <span>Pressure</span>
+            <span>
+              {field.status === 'failed' ? 'unavailable' : 'low → high'}
             </span>
           </div>
           <div
-            className={`mt-1.5 h-1.5 w-full rounded-sm ${
+            className={`mt-1.5 h-1.5 w-32 rounded-full ${
               field.status === 'loading' ? 'animate-pulse opacity-60' : ''
             }`}
             style={{
@@ -1241,54 +1153,8 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
                 'linear-gradient(90deg,#1636a8,#2a78e8,#1ba2cd,#12475f,#0e1e2f,#5c3926,#d07434,#ffc478)',
             }}
           />
-          <div className="mt-1 flex justify-between font-mono text-[9px] text-ink-faint">
-            <span>≤−3</span>
-            <span>0</span>
-            <span>≥+1</span>
-          </div>
-          {field.status === 'ready' && (
-            <div className="mt-1 font-mono text-[9px] text-ink-faint">
-              observed {field.minCp.toFixed(1)} … {field.maxCp.toFixed(1)}
-            </div>
-          )}
-          {field.status === 'loading' && (
-            <div className="mt-1 font-mono text-[9px] text-ink-faint">
-              sampling pressure…
-            </div>
-          )}
-          {field.status === 'failed' && (
-            <div className="mt-1 font-mono text-[9px] text-alert">
-              field unavailable
-            </div>
-          )}
         </div>
       )}
-
-      {props.separated && (
-        <div
-          role="status"
-          className="pointer-events-none absolute right-3 top-12 hidden rounded border border-alert/40 bg-alert/10 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.16em] text-alert backdrop-blur-sm sm:block"
-        >
-          Flow separated · empirical cue
-        </div>
-      )}
-
-      <div className="pointer-events-none absolute bottom-3 left-3 max-w-[52%] truncate font-mono text-[9px] uppercase tracking-[0.18em] text-ink-faint">
-        <span ref={probeRef}>Cp —  ·  hover the field</span>
-      </div>
-
-      <div className="pointer-events-none absolute bottom-8 left-3 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-faint md:hidden">
-        Drag <span className="normal-case">α</span> ring · CG · flap
-      </div>
-
-      <div className="pointer-events-none absolute bottom-16 right-3 hidden text-right font-mono text-[9px] uppercase tracking-[0.15em] text-ink-faint md:block">
-        <div>
-          Drag <span className="normal-case">α</span> ring · CG diamond · flap knob
-        </div>
-        <div className="text-ink-faint/70">
-          Scroll zoom · drag to pan · dbl-click reset
-        </div>
-      </div>
 
       <div
         className="absolute bottom-3 right-3 flex items-center gap-1"
@@ -1324,10 +1190,6 @@ export default function WindTunnelStage(props: WindTunnelStageProps) {
         </button>
       </div>
 
-      <span className="pointer-events-none absolute left-2 top-2 h-3 w-3 border-l border-t border-signal/40" />
-      <span className="pointer-events-none absolute right-2 top-2 h-3 w-3 border-r border-t border-signal/40" />
-      <span className="pointer-events-none absolute bottom-2 left-2 h-3 w-3 border-b border-l border-signal/40" />
-      <span className="pointer-events-none absolute bottom-2 right-2 h-3 w-3 border-b border-r border-signal/40" />
     </div>
   );
 }

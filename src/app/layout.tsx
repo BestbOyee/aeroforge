@@ -16,9 +16,9 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'AeroForge — Aerospace Systems Lab',
+  title: 'AeroForge — Learn how wings fly',
   description:
-    'Explore First, Formalize Second. A browser-based wind tunnel and aircraft stability lab for high school engineering.',
+    'A guided, beginner-friendly wind-tunnel course. Change a wing, watch the air respond, then learn the equation behind it.',
 };
 
 export default function RootLayout({

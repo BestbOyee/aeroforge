@@ -1,4 +1,4 @@
-import type { LabMetricKey } from '@/engine/levels';
+import type { ControlKey, LabMetricKey } from '@/engine/levels';
 
 /** Formats an engine metric in its student-facing unit. */
 export function formatMetricValue(
@@ -44,4 +44,18 @@ export function comparatorGlyph(comparator: 'min' | 'max' | 'eq'): string {
   if (comparator === 'min') return '≥';
   if (comparator === 'max') return '≤';
   return '=';
+}
+
+const CONTROL_LABELS: Record<ControlKey, string> = {
+  alpha: 'Wing Tilt (Angle of Attack)',
+  speed: 'Airspeed',
+  shape: 'Wing Shape',
+  flap: 'Flap Angle',
+  altitude: 'Flying Altitude',
+  cg: 'Balance Point (CG)',
+};
+
+/** Plain-English label for a lab control, shared by the tutor and viewport. */
+export function controlLabel(control: ControlKey): string {
+  return CONTROL_LABELS[control];
 }

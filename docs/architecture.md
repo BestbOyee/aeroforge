@@ -39,9 +39,12 @@ Three-backed renderer can be added for Track 02/03 without touching physics.
 
 ```
 src/
-  app/                     route shell, metadata, global tokens
+  app/                     routes: / course home, /lab laboratory, metadata
   components/
-    TunnelLaboratory.tsx   interactive lab: controls, readouts, mission rail
+    HomeScreen.tsx         course home, progress CTA, seven lesson links
+    TunnelLaboratory.tsx   R2 orchestrator: lesson/lab state, solve, shell
+    lab/                   course drawer, lesson pane, workspace bar, Explorer,
+                           readiness card, polar plots, controls, formatting
     viewport/              PixiJS host; reads engine snapshots, owns RAF
   engine/                  pure TypeScript, no React, no DOM, no Pixi
     aero/                  naca, atmosphere, polar, stall, panel, field, flap
@@ -140,9 +143,9 @@ Modes:
 **Phase 1 status:** complete. The seven missions, presets, readiness targets,
 flight scenarios, manual equations and 21 quizzes are implemented as engine
 data. The solvability suite covers every default failure, every solution preset,
-all seven flight verdicts, quiz grading and a diagnosed aft-CG divergence. The
-suite now has 88 tests across 17 files, with typecheck and production build
-passing.
+all seven flight verdicts, quiz grading and a diagnosed aft-CG divergence. At
+Phase 2 completion the suite had 88 tests across 17 files, with typecheck and
+production build passing.
 
 ### Phase 2 — shell and guided laboratory
 
@@ -150,20 +153,24 @@ passing.
   bar, mode switch, control rail, presets, readiness card, plots and guidance.
 - Show only mission-unlocked controls; provide a Sandbox / Unlock All switch.
 - Add plain-English labels, units, safe/danger bands and ready-made experiments.
-- Extend the Pixi viewport with NP/CG warnings, weight/moment callouts, a
-  toggleable pressure legend and a mission micro-task banner.
+- Extend the Pixi viewport with NP/CG warnings, weight/moment callouts and a
+  mission micro-task banner. A compact pressure legend exists after the
+  post-R2 polish.
 - Add the right-hand readiness card and live CL–alpha / CL–CD plots.
 - Persist `Flight Pass` and `Quiz Mastery` per lesson under
   `aeroforge.track01.progress.v1`.
 
-**Phase 2 status:** in progress. The lab is now campaign-driven: the mission
-bar selects among all seven missions, defaults come from `mission.defaults`,
-controls are gated by `unlockedControls` (with a non-recording Sandbox
-override), presets apply authored states, readiness checks and the CL–α / CL–CD
-plots read `evaluateLab` and `sweepPolar`, and cleared missions persist under
-`aeroforge.track01.progress.v1`. Still open: NP/CG viewport warnings, the
-pressure legend, the mission micro-task banner, and the Flight Test and Field
-Manual modes, which stay gated until Phases 3 and 4.
+**Phase 2 status:** the R2 shell is complete. `/` is a calm course home with a
+Continue/Start CTA and all seven lesson links; `/lab` is the campaign-driven
+laboratory and accepts `?mission=N`. The course drawer selects among all seven
+missions, defaults come from `mission.defaults`, controls are gated by
+`unlockedControls` (with a non-recording Sandbox override), presets apply
+authored states, readiness checks and the CL–α / CL–CD plots read
+`evaluateLab` and `sweepPolar`, and cleared missions persist under
+`aeroforge.track01.progress.v1`. The centre is a calm lesson pane plus stage;
+the full cockpit lives behind Explorer. Still open: NP/CG viewport warnings
+and the mission micro-task banner (R4), and the Flight Test and Field Manual
+modes (R6/R7).
 
 ### Phase 3 — Flight Test and Black Box
 
@@ -325,7 +332,7 @@ campaign data are not rewritten.
 | Campaign data | 7 missions with defaults, presets, readiness targets, flight scenarios, manual sections, 21 quizzes |
 | Graders | `evaluateLab`, `runFlightScenario` + `evaluateFlight`, `gradeQuiz` |
 | Lab shell | mission bar, mode switch placeholder, gated control rail, presets, prediction, readiness card, polar plots, progress persistence |
-| Verification | 88 tests across 17 files; typecheck and production build pass |
+| Verification | 97 tests across 18 files after R1; typecheck and production build pass |
 
 ### What is missing versus what already supports it
 
@@ -346,7 +353,7 @@ campaign data are not rewritten.
 
 | ID | Milestone | Depends on | Estimate | Exit gate |
 | -- | --------- | ---------- | -------- | --------- |
-| R0 | Contract audit and tutor schema decision | — | 0.5 day | Written field inventory; no code or behavior change; 88 tests still pass |
+| R0 | Contract audit and tutor schema decision | — | 0.5 day | Written field inventory; no code or behavior change; no test regressions |
 | R1 | Additive lesson-graph data + Mission 01 steps | R0 | 1–1.5 days | Optional tutor fields compile; existing mission/quiz tests untouched and green; step tests added |
 | R2 | Calm course-drawer shell and Explorer toggle | R1 | 2–3 days | Lab remains fully usable through Explorer; gating, presets and persistence preserved |
 | R3 | Guided single-control loop (Mission 01 vertical slice) | R2 | 2–3 days | A new user can finish Mission 01 using only step prompts, Show Me, callouts and the goal meter |
@@ -358,6 +365,15 @@ campaign data are not rewritten.
 
 **Total:** roughly 14–20 engineer-days. R5 and R6/R7 can overlap once R2 and the
 Mission 01 slice are stable; they touch different surfaces.
+
+**Roadmap status (2026-11-29):** R0, R1 and R2 are complete. The additive tutor
+contract, Mission 01 lesson graph, progressive quiz hints and pure tests are in
+place; the suite is 97 tests across 18 files. The calm course drawer, lesson
+pane, workspace bar and Explorer shell are wired, and the post-R2 polish split
+`/` home from `/lab` with mission deep links and a trimmed viewport HUD. R3 —
+completion gating, Show Me and reactive callouts for the Mission 01 slice — is
+next. The shell was browser-verified at 1366×768, 1280×768, 1024×768 and
+390×844 with no horizontal overflow.
 
 ### Milestone detail
 
@@ -381,7 +397,28 @@ Mission 01 slice are stable; they touch different surfaces.
 - Author the complete Mission 01 step script as the reference implementation:
   curiosity, prediction, observation, equation reveal, lab goal, flight preview.
 - Add pure tests for step resolution, callout conditions and hint fallback.
-- Keep the existing 88 tests green before touching presentation.
+- Keep the existing tests green before touching presentation.
+
+**R1 delivered contract (additive):**
+
+- `MissionDefinition.tutor?: readonly TutorStep[]`; missions without it keep the
+  lab-only flow, and Missions 02–07 intentionally leave it undefined for now.
+- Step kinds: `try` (optional `demo` and `completeWhen`), `predict`, `observe`,
+  `equation` (manual section/equation indexes), `goal` (readiness targets and
+  optional `demo`) and `flight`.
+- `TutorCondition` is a serializable metric comparison, composable with
+  `all`/`any`. `TutorCallout` pairs a condition with a tone and plain-English
+  text.
+- `src/engine/levels/tutor.ts` exposes `evaluateTutorCondition`,
+  `activeTutorCallouts`, `tutorStepTargets`, `tutorStepChecks` and
+  `tutorStepComplete`, all reading canonical `LabMetrics`.
+- `NumericQuiz`, `ChoiceQuiz` and `LabQuiz` gained optional `hints[]` and
+  `solution`; the existing single `hint`/`explanation` remains the first
+  fallback.
+- Mission 01 now has a six-step script: tilt, prediction, observe lift versus
+  weight, equation reveal, rotation-lift goal, flight preview. Its goal step
+  reuses the mission's `ROTATION_TARGETS`, so the lab gate and tutor gate cannot
+  drift.
 
 #### R2 — Calm shell
 
@@ -392,23 +429,68 @@ Mission 01 slice are stable; they touch different surfaces.
   - dominant stage area;
   - `ExplorerPanel` toggle that reveals today's mission panel, control rail,
     readiness card, plots and telemetry.
-- Keep the mode switch at the top level; Flight and Manual become real views in
-  R6/R7 rather than disabled tabs.
+- Do not render a Flight/Manual mode switch yet. Those views become real
+  top-level modes in R6/R7 rather than disabled tabs.
 - Mobile stacks lesson above stage; the drawer becomes an overlay sheet.
 - Preserve mission selection reset semantics: restore `mission.defaults`, clear
   preset/prediction, turn sandbox off, reset the viewport.
 
+**R2 delivered contract:**
+
+- `CourseDrawer` renders the seven lessons, lab-clear checks, step pips for the
+  active lesson, Flight/Quiz badges from `TrackProgress`, overall progress and
+  the Sandbox switch. It is static at 1280px and above; below that it is a fixed
+  overlay so a 1024px laptop does not lose most of the stage.
+- `LessonPane` is the centre-left lesson column: `Step n of m`, progress bar,
+  Back/Explorer/Next/Review, tutor copy, mission prediction, equation reveal
+  and the goal meter. Missions without a tutor field fall back to a one-step
+  brief built from `mission.objective` and `mission.targets`.
+- `WorkspaceBar` owns the explicit Home link, mission context, Lessons toggle
+  and Explorer toggle. There is no Flight/Manual mode switch until R6/R7.
+- `ExplorerPanel` is a slide-over containing `MissionPanel`, `ReadinessCard`,
+  `ControlRail`, `PolarPlots`, layer toggles, live-model stats, solver telemetry,
+  direct-manipulation notes and model scope. The stage keeps only the viewport,
+  a four-stat row and a compact live-airflow label.
+- `TunnelLaboratory` now owns full `TrackProgress`, desktop/mobile drawer state,
+  Explorer state, step index, Escape/scroll-lock behavior and mission reset
+  semantics. `CampaignBar` was replaced by `CourseDrawer`.
+- `controlLabel` in `lab/format.ts` provides the first plain-English control
+  names; the rail and viewport labels still need R4 polish.
+
+**Post-R2 home/shell polish (2026-11-29):**
+
+- Split the app into `/` (`HomeScreen`) and `/lab` (`TunnelLaboratory`). Home
+  reads `loadProgress`, points the primary CTA at the next uncleared lesson and
+  deep-links every course row with `/lab?mission=N`; the lab validates and
+  applies that id once on mount.
+- The course drawer starts closed. `WorkspaceBar` now has an explicit Home
+  control plus lesson context, Lessons and Explorer; the old Flight/Manual mode
+  switch is gone. The static drawer breakpoint is 1280px; below it opens as an
+  overlay.
+- The lesson pane was de-densified: wider desktop column, normal small text,
+  no scenario box, focus-control chips or footer note.
+- The stage HUD is now a four-stat row, a compact airflow label, a small
+  pressure legend and zoom controls. FPS/WebGL/DPR/solver badges, corner
+  brackets, long drag hints and the per-second telemetry re-render were removed.
+- Typecheck, 97 tests and the production build pass. Visual verification
+  (2026-11-29): `/` and `/lab` were checked at 1366×768,
+  1280×768, 1024×768 and 390×844 with headless Chrome and CDP mobile emulation.
+  Every check reported `scrollWidth === innerWidth` and no overflowing elements.
+  At 1024 the course drawer overlays instead of squeezing the stage; at 1280 it
+  is static and the four-stat row still fits. Explorer at 1366 overlays the
+  right side of the stage without page overflow.
+
 #### R3 — Guided loop and Mission 01 vertical slice
 
-- Add a step controller: current index, completion, Back/Next, progress bar, and
-  a visible `Step n of m` label.
+- Complete the step controller: enforce completion for gated steps, preserve
+  `Step n of m` continuity and reset the step index on mission change. R2
+  already provides the Back/Next/Review navigation and progress bar.
 - Implement **Show Me** as a short interpolation from the current control value
   to the authored target; respect `prefers-reduced-motion` by jumping directly.
 - Render reactive callouts from live `evaluateLab` output and authored
   conditions; no callout may restate a hardcoded threshold that is absent from
   mission data.
-- Render the goal meter from the step's `ReadinessTarget`s and the existing
-  `ReadinessCheck`s; green only when every required check passes.
+- Use the existing R2 goal meter for step gating and the green ready state.
 - Gate the stage and rail so only the step's focus control is emphasised; other
   controls stay visible but secondary where the mission allows them.
 - Do not mark a mission cleared merely by advancing steps; lab clear still comes

@@ -8,10 +8,15 @@ import {
   type LabMetrics,
   type LabState,
 } from '@/engine/levels';
-import { formatMetricValue } from './format';
-import { Micro } from './ui';
+import { controlLabel, formatMetricValue } from './format';
+import { SectionLabel } from './ui';
 
-const AIRFOILS = ['0012', '2412', '4412', '0015'];
+const AIRFOILS = [
+  { code: '0012', description: 'symmetric' },
+  { code: '2412', description: 'lightly curved' },
+  { code: '4412', description: 'strongly curved' },
+  { code: '0015', description: 'thick symmetric' },
+];
 
 function unlockLabel(key: ControlKey): string {
   const source = CAMPAIGN.find((mission) =>
@@ -45,7 +50,7 @@ function Slider({
   return (
     <label className="block">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-ink-faint">
+        <span className="text-[11px] font-medium text-ink-dim">
           {label}
         </span>
         <span className="font-mono text-[11px] text-ink">{display}</span>
@@ -62,7 +67,7 @@ function Slider({
         style={{ '--slider-fill': `${progress}%` } as CSSProperties}
       />
       {hint && (
-        <p className="mt-0.5 font-mono text-[8.5px] leading-snug text-ink-faint">
+        <p className="mt-1 text-[10px] leading-snug text-ink-faint">
           {hint}
         </p>
       )}
@@ -82,7 +87,7 @@ function LockedControl({
   return (
     <div className="rounded border border-line/60 bg-void/25 px-2.5 py-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-ink-faint/80">
+        <span className="text-[11px] font-medium text-ink-faint/80">
           {label}
         </span>
         <span className="flex items-center gap-1.5 font-mono text-[10px] text-ink-faint">
@@ -108,6 +113,9 @@ export default function ControlRail({
   onChange: (patch: Partial<LabState>) => void;
   onResetView: () => void;
 }) {
+  const selectedAirfoil = AIRFOILS.find(
+    (airfoil) => airfoil.code === state.airfoilCode
+  );
   const marginTone =
     metrics.stallMarginDeg < 0
       ? 'text-alert'
@@ -124,11 +132,11 @@ export default function ControlRail({
   return (
     <section className="border-b border-line p-4">
       <div className="flex items-center justify-between">
-        <Micro>Controls</Micro>
+        <SectionLabel>Controls</SectionLabel>
         <button
           type="button"
           onClick={onResetView}
-          className="flex items-center gap-1 rounded border border-line px-1.5 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-faint transition-colors hover:border-signal/40 hover:text-signal"
+          className="flex items-center gap-1 rounded-md border border-line px-2 py-1 text-[10px] text-ink-faint transition-colors hover:border-signal/40 hover:text-signal"
         >
           <RotateCcw className="h-3 w-3" strokeWidth={1.7} />
           Reset view
@@ -139,8 +147,8 @@ export default function ControlRail({
         {unlocked.includes('shape') ? (
           <div>
             <div className="flex items-baseline justify-between gap-2">
-              <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-ink-faint">
-                Wing section
+              <span className="text-[11px] font-medium text-ink-dim">
+                {controlLabel('shape')}
               </span>
               <span className="font-mono text-[11px] text-ink">
                 {state.airfoilCode}
@@ -149,27 +157,33 @@ export default function ControlRail({
             <div className="mt-1.5 grid grid-cols-4 gap-1">
               {AIRFOILS.map((airfoil) => (
                 <button
-                  key={airfoil}
+                  key={airfoil.code}
                   type="button"
-                  aria-pressed={state.airfoilCode === airfoil}
-                  onClick={() => onChange({ airfoilCode: airfoil })}
+                  aria-label={`NACA ${airfoil.code}, ${airfoil.description}`}
+                  title={`NACA ${airfoil.code} — ${airfoil.description}`}
+                  aria-pressed={state.airfoilCode === airfoil.code}
+                  onClick={() => onChange({ airfoilCode: airfoil.code })}
                   className={`rounded border px-1 py-1.5 font-mono text-[10px] transition-colors ${
-                    state.airfoilCode === airfoil
+                    state.airfoilCode === airfoil.code
                       ? 'border-signal/40 bg-signal/10 text-signal'
                       : 'border-line/80 bg-void/40 text-ink-dim hover:border-line'
                   }`}
                 >
-                  {airfoil}
+                  {airfoil.code}
                 </button>
               ))}
             </div>
-            <p className="mt-0.5 font-mono text-[8.5px] leading-snug text-ink-faint">
-              Camber trades zero-alpha lift against drag.
+            <p className="mt-1 text-[10px] leading-snug text-ink-faint">
+              {selectedAirfoil
+                ? `${selectedAirfoil.description[0].toUpperCase()}${selectedAirfoil.description.slice(1)} shape · `
+                : ''}
+              More curve can make lift at a flatter angle, but it usually adds
+              drag.
             </p>
           </div>
         ) : (
           <LockedControl
-            label="Wing section"
+            label={controlLabel('shape')}
             value={state.airfoilCode}
             unlock={unlockLabel('shape')}
           />
@@ -177,18 +191,22 @@ export default function ControlRail({
 
         {unlocked.includes('alpha') ? (
           <Slider
-            label="Angle of attack"
+            label={controlLabel('alpha')}
             value={state.alphaDeg}
             min={-8}
             max={18}
             step={0.1}
             display={`${state.alphaDeg.toFixed(1)}°`}
-            hint={`Stall margin ${metrics.stallMarginDeg.toFixed(1)}°`}
+            hint={
+              metrics.stallMarginDeg >= 0
+                ? `${metrics.stallMarginDeg.toFixed(1)}° before the stall point`
+                : `${Math.abs(metrics.stallMarginDeg).toFixed(1)}° past the stall point`
+            }
             onChange={(alphaDeg) => onChange({ alphaDeg })}
           />
         ) : (
           <LockedControl
-            label="Angle of attack"
+            label={controlLabel('alpha')}
             value={`${state.alphaDeg.toFixed(1)}°`}
             unlock={unlockLabel('alpha')}
           />
@@ -196,18 +214,18 @@ export default function ControlRail({
 
         {unlocked.includes('speed') ? (
           <Slider
-            label="Airspeed"
+            label={controlLabel('speed')}
             value={state.speedMps}
             min={12}
             max={75}
             step={1}
             display={`${state.speedMps} m/s`}
-            hint={`Lift scales with V² · ${formatMetricValue('liftN', metrics.liftN)} now`}
+            hint={`Double speed gives 4× lift · ${formatMetricValue('liftN', metrics.liftN)} now`}
             onChange={(speedMps) => onChange({ speedMps })}
           />
         ) : (
           <LockedControl
-            label="Airspeed"
+            label={controlLabel('speed')}
             value={`${state.speedMps} m/s`}
             unlock={unlockLabel('speed')}
           />
@@ -215,18 +233,18 @@ export default function ControlRail({
 
         {unlocked.includes('flap') ? (
           <Slider
-            label="Flap deflection"
+            label={controlLabel('flap')}
             value={state.flapDeg}
             min={-12}
             max={28}
             step={0.5}
             display={`${state.flapDeg.toFixed(1)}°`}
-            hint={`Lift coefficient ${metrics.cl.toFixed(2)}`}
+            hint={`More flap adds lift and drag · CL ${metrics.cl.toFixed(2)}`}
             onChange={(flapDeg) => onChange({ flapDeg })}
           />
         ) : (
           <LockedControl
-            label="Flap deflection"
+            label={controlLabel('flap')}
             value={`${state.flapDeg.toFixed(1)}°`}
             unlock={unlockLabel('flap')}
           />
@@ -234,18 +252,18 @@ export default function ControlRail({
 
         {unlocked.includes('altitude') ? (
           <Slider
-            label="Density altitude"
+            label={controlLabel('altitude')}
             value={state.altitudeM}
             min={0}
             max={3500}
             step={50}
             display={`${state.altitudeM.toLocaleString('en-US')} m`}
-            hint={`Density ${(metrics.densityRatio * 100).toFixed(0)}% of sea level`}
+            hint={`Air is ${(metrics.densityRatio * 100).toFixed(0)}% as thick as sea level`}
             onChange={(altitudeM) => onChange({ altitudeM })}
           />
         ) : (
           <LockedControl
-            label="Density altitude"
+            label={controlLabel('altitude')}
             value={`${state.altitudeM.toLocaleString('en-US')} m`}
             unlock={unlockLabel('altitude')}
           />
@@ -253,33 +271,35 @@ export default function ControlRail({
 
         {unlocked.includes('cg') ? (
           <Slider
-            label="Centre of gravity"
+            label={controlLabel('cg')}
             value={state.cgFraction}
             min={0.12}
             max={0.5}
             step={0.005}
             display={`${(state.cgFraction * 100).toFixed(1)}% c`}
-            hint={`Static margin ${formatMetricValue('staticMarginPct', metrics.staticMarginPct)}`}
+            hint={`Positive margin means stable · ${formatMetricValue('staticMarginPct', metrics.staticMarginPct)}`}
             onChange={(cgFraction) => onChange({ cgFraction })}
           />
         ) : (
           <LockedControl
-            label="Centre of gravity"
+            label={controlLabel('cg')}
             value={`${(state.cgFraction * 100).toFixed(1)}% c`}
             unlock={unlockLabel('cg')}
           />
         )}
       </div>
 
-      <p className="mt-3 flex items-center justify-between gap-2 font-mono text-[8.5px] uppercase tracking-[0.12em]">
-        <span className="text-ink-faint">Stability read</span>
+      <p className="mt-3 flex items-center justify-between gap-2 text-[10.5px]">
+        <span className="text-ink-faint">Balance check</span>
         <span className={spacingTone}>
-          {metrics.staticMarginPct >= 0 ? 'stable' : 'unstable'} ·{' '}
+          {metrics.staticMarginPct >= 0 ? 'Stable' : 'Unstable'} ·{' '}
           {formatMetricValue('staticMarginPct', metrics.staticMarginPct)}
         </span>
       </p>
-      <p className={`mt-1 font-mono text-[8.5px] uppercase tracking-[0.12em] ${marginTone}`}>
-        Stall margin {metrics.stallMarginDeg.toFixed(1)}°
+      <p className={`mt-1 text-[10.5px] ${marginTone}`}>
+        {metrics.stallMarginDeg >= 0
+          ? `${metrics.stallMarginDeg.toFixed(1)}° before the stall point`
+          : `Stalled by ${Math.abs(metrics.stallMarginDeg).toFixed(1)}°`}
       </p>
     </section>
   );

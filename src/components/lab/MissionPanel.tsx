@@ -1,12 +1,12 @@
 'use client';
 
-import { Check, ChevronRight, Sparkles } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import type {
   ExperimentPreset,
   LabEvaluation,
   MissionDefinition,
 } from '@/engine/levels';
-import { Micro } from './ui';
+import { SectionLabel } from './ui';
 
 export default function MissionPanel({
   mission,
@@ -32,32 +32,30 @@ export default function MissionPanel({
     <>
       <section className="border-b border-line p-4">
         <div className="flex items-center justify-between gap-2">
-          <Micro>{mission.eyebrow}</Micro>
+          <SectionLabel>{mission.eyebrow}</SectionLabel>
           <span
-            className={`rounded border px-1.5 py-0.5 font-mono text-[8.5px] tracking-[0.16em] ${
+            className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
               evaluation.passed
-                ? 'border-signal/35 bg-signal/10 text-signal'
-                : 'border-amber/30 bg-amber/10 text-amber'
+                ? 'bg-signal/10 text-signal'
+                : 'bg-amber/10 text-amber'
             }`}
           >
-            {evaluation.passed ? 'CLEARED' : 'BRIEF'}
+            {evaluation.passed ? 'Cleared' : 'Brief'}
           </span>
         </div>
-        <h1 className="mt-2 text-[17px] font-semibold leading-tight tracking-tight text-ink">
+        <h2 className="mt-2 text-[17px] font-semibold leading-tight tracking-tight text-ink">
           {mission.title}
-        </h1>
-        <p className="mt-2 text-[11px] leading-relaxed text-ink-dim">
+        </h2>
+        <p className="mt-2 text-[12px] leading-relaxed text-ink-dim">
           {mission.scenario}
         </p>
-        <p className="mt-2 rounded border border-line/70 bg-void/40 px-2.5 py-2 text-[10.5px] leading-relaxed text-ink-dim">
-          <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-signal">
-            Objective ·{' '}
-          </span>
+        <p className="mt-2 rounded-md border border-line/70 bg-void/40 px-3 py-2.5 text-[11.5px] leading-relaxed text-ink-dim">
+          <span className="font-medium text-signal">Objective · </span>
           {mission.objective}
         </p>
 
         <div className="mt-3">
-          <div className="flex items-baseline justify-between font-mono text-[9px] uppercase tracking-[0.12em]">
+          <div className="flex items-baseline justify-between text-[11px]">
             <span className="text-ink-faint">Readiness</span>
             <span className={evaluation.passed ? 'text-signal' : 'text-ink-dim'}>
               {passedCount} / {total}
@@ -82,7 +80,7 @@ export default function MissionPanel({
       </section>
 
       <section className="border-b border-line p-4">
-        <Micro>Ready-made experiments</Micro>
+        <SectionLabel>Ready-made experiments</SectionLabel>
         <div className="mt-2.5 space-y-1.5">
           {mission.presets.map((preset) => {
             const active = preset.id === presetId;
@@ -99,15 +97,14 @@ export default function MissionPanel({
                 }`}
               >
                 <span
-                  className={`flex items-center gap-1.5 text-[11px] font-medium ${
+                  className={`flex items-center gap-1.5 text-[12px] font-medium ${
                     active ? 'text-signal' : 'text-ink'
                   }`}
                 >
-                  <Sparkles className="h-3 w-3" strokeWidth={1.7} />
                   {preset.label}
                   {active && <Check className="ml-auto h-3 w-3" strokeWidth={2.2} />}
                 </span>
-                <span className="mt-0.5 block text-[10px] leading-snug text-ink-faint">
+                <span className="mt-0.5 block text-[10.5px] leading-snug text-ink-faint">
                   {preset.description}
                 </span>
               </button>
@@ -118,8 +115,8 @@ export default function MissionPanel({
 
       {predictionQuestion && (
         <section className="border-b border-line p-4">
-          <Micro>Predict first</Micro>
-          <p className="mt-2 text-[11px] leading-relaxed text-ink-dim">
+          <SectionLabel>Predict first</SectionLabel>
+          <p className="mt-2 text-[12px] leading-relaxed text-ink-dim">
             {predictionQuestion.prompt}
           </p>
           <div className="mt-2 space-y-1">
@@ -133,7 +130,7 @@ export default function MissionPanel({
                   type="button"
                   disabled={revealed}
                   onClick={() => onPredict(index)}
-                  className={`flex w-full items-center gap-2 rounded border px-2 py-1.5 text-left text-[10.5px] transition-colors ${
+                  className={`flex w-full items-center gap-2 rounded border px-2.5 py-2 text-left text-[11.5px] transition-colors ${
                     revealed && correct
                       ? 'border-signal/40 bg-signal/10 text-signal'
                       : chosen
@@ -156,7 +153,7 @@ export default function MissionPanel({
           {prediction !== null && (
             <p
               role="status"
-              className="mt-2 rounded border border-line/70 bg-void/40 px-2.5 py-2 text-[10px] leading-relaxed text-ink-dim"
+              className="mt-2 rounded-md border border-line/70 bg-void/40 px-3 py-2.5 text-[11px] leading-relaxed text-ink-dim"
             >
               {predictionQuestion.reveal}
             </p>

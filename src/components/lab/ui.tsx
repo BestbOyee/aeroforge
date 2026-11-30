@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export function Micro({
+export function SectionLabel({
   children,
   className = '',
 }: {
@@ -8,9 +8,7 @@ export function Micro({
   className?: string;
 }) {
   return (
-    <div
-      className={`font-mono text-[9px] uppercase tracking-[0.22em] text-ink-faint ${className}`}
-    >
+    <div className={`text-[11px] font-medium text-ink-faint ${className}`}>
       {children}
     </div>
   );

@@ -6,7 +6,7 @@ import type {
   MissionDefinition,
 } from '@/engine/levels';
 import { comparatorGlyph, formatMetricValue } from './format';
-import { Micro } from './ui';
+import { SectionLabel } from './ui';
 
 export default function ReadinessCard({
   mission,
@@ -27,16 +27,16 @@ export default function ReadinessCard({
   return (
     <section className="border-b border-line p-4">
       <div className="flex items-center justify-between gap-2">
-        <Micro>Readiness</Micro>
+        <SectionLabel>Readiness</SectionLabel>
         <span
           role="status"
-          className={`rounded border px-1.5 py-0.5 font-mono text-[8.5px] tracking-[0.16em] ${
+          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
             evaluation.passed
-              ? 'border-signal/35 bg-signal/10 text-signal'
-              : 'border-amber/30 bg-amber/10 text-amber'
+              ? 'bg-signal/10 text-signal'
+              : 'bg-amber/10 text-amber'
           }`}
         >
-          {evaluation.passed ? 'READY' : `${remaining} OPEN`}
+          {evaluation.passed ? 'Ready' : `${remaining} open`}
         </span>
       </div>
 
@@ -63,21 +63,31 @@ export default function ReadinessCard({
                 />
               )}
               <div className="min-w-0 flex-1">
-                <div className="text-[10.5px] leading-snug text-ink-dim">
+                <div className="text-[11px] leading-snug text-ink-dim">
                   {check.target.label}
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 font-mono text-[9.5px]">
-                  <span className={check.passed ? 'text-signal' : 'text-ink'}>
-                    {formatMetricValue(check.target.metric, check.actual)}
-                  </span>
-                  <span className="text-ink-faint">
-                    {comparatorGlyph(check.target.comparator)}{' '}
-                    {formatMetricValue(
-                      check.target.metric,
-                      check.target.value
-                    )}
-                  </span>
-                </div>
+                {typeof check.target.value === 'boolean' ? (
+                  <div
+                    className={`mt-0.5 text-[10px] ${
+                      check.passed ? 'text-signal' : 'text-alert'
+                    }`}
+                  >
+                    {check.actual ? 'Separated' : 'Attached'}
+                  </div>
+                ) : (
+                  <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 font-mono text-[10px]">
+                    <span className={check.passed ? 'text-signal' : 'text-ink'}>
+                      {formatMetricValue(check.target.metric, check.actual)}
+                    </span>
+                    <span className="text-ink-faint">
+                      {comparatorGlyph(check.target.comparator)}{' '}
+                      {formatMetricValue(
+                        check.target.metric,
+                        check.target.value
+                      )}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
           </li>
@@ -85,7 +95,7 @@ export default function ReadinessCard({
       </ul>
 
       {sandbox && (
-        <p className="mt-2 rounded border border-amber/25 bg-amber/[0.07] px-2 py-1.5 text-[9.5px] leading-snug text-amber/90">
+        <p className="mt-2 rounded-md border border-amber/25 bg-amber/[0.07] px-2.5 py-2 text-[10.5px] leading-snug text-amber/90">
           Sandbox session: controls are unlocked, but readiness is not saved to
           progress.
         </p>
@@ -98,10 +108,10 @@ export default function ReadinessCard({
           className="mt-2.5 flex w-full items-center justify-between gap-2 rounded border border-signal/35 bg-signal/10 px-2.5 py-2 text-left transition-colors hover:bg-signal/15"
         >
           <span>
-            <span className="block font-mono text-[8.5px] uppercase tracking-[0.16em] text-signal/80">
+            <span className="block text-[10px] font-medium text-signal/80">
               Next mission
             </span>
-            <span className="mt-0.5 block text-[11px] text-ink">
+            <span className="mt-0.5 block text-[12px] text-ink">
               {nextMission.title}
             </span>
           </span>
@@ -109,7 +119,7 @@ export default function ReadinessCard({
         </button>
       )}
 
-      <p className="mt-2 font-mono text-[8.5px] leading-snug text-ink-faint">
+      <p className="mt-2 text-[10px] leading-snug text-ink-faint">
         {mission.eyebrow} · live readiness from the polar solver
       </p>
     </section>

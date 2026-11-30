@@ -78,7 +78,14 @@ export interface PredictionQuestion {
   reveal: string;
 }
 
-export interface NumericQuiz {
+export interface QuizHintFields {
+  /** Ordered progressive hints; the existing `hint`/`explanation` stays first. */
+  hints?: readonly string[];
+  /** Full worked solution shown only after the progressive hints. */
+  solution?: string;
+}
+
+export interface NumericQuiz extends QuizHintFields {
   kind: 'numeric';
   id: string;
   prompt: string;
@@ -88,7 +95,7 @@ export interface NumericQuiz {
   hint: string;
 }
 
-export interface ChoiceQuiz {
+export interface ChoiceQuiz extends QuizHintFields {
   kind: 'choice';
   id: string;
   prompt: string;
@@ -98,7 +105,7 @@ export interface ChoiceQuiz {
   visual?: 'stall-polar' | 'pressure' | 'static-margin';
 }
 
-export interface LabQuiz {
+export interface LabQuiz extends QuizHintFields {
   kind: 'lab';
   id: string;
   prompt: string;
@@ -114,6 +121,83 @@ export interface QuizResult {
   expected: string;
   explanation: string;
 }
+
+export type TutorStepKind =
+  | 'try'
+  | 'predict'
+  | 'observe'
+  | 'equation'
+  | 'goal'
+  | 'flight';
+
+/**
+ * Declarative condition over the canonical lab metrics. `all`/`any` compose so
+ * callouts and step gates stay data, never UI-side threshold logic.
+ */
+export type TutorCondition =
+  | {
+      metric: LabMetricKey;
+      comparator: TargetComparator;
+      value: number | boolean;
+    }
+  | { all: readonly TutorCondition[] }
+  | { any: readonly TutorCondition[] };
+
+export interface TutorCallout {
+  id: string;
+  when: TutorCondition;
+  tone: 'signal' | 'amber' | 'alert';
+  text: string;
+}
+
+export interface TutorStepBase {
+  id: string;
+  title: string;
+  body: string;
+  /** Controls the step should emphasise; everything else stays secondary. */
+  controls?: readonly ControlKey[];
+  callouts?: readonly TutorCallout[];
+  successText?: string;
+}
+
+export interface TutorTryStep extends TutorStepBase {
+  kind: 'try';
+  /** Partial lab state used by the "Show Me" animation. */
+  demo?: Partial<LabState>;
+  completeWhen?: TutorCondition;
+}
+
+export interface TutorPredictStep extends TutorStepBase {
+  kind: 'predict';
+}
+
+export interface TutorObserveStep extends TutorStepBase {
+  kind: 'observe';
+}
+
+export interface TutorEquationStep extends TutorStepBase {
+  kind: 'equation';
+  manualSectionIndex: number;
+  manualEquationIndex: number;
+}
+
+export interface TutorGoalStep extends TutorStepBase {
+  kind: 'goal';
+  targets: readonly ReadinessTarget[];
+  demo?: Partial<LabState>;
+}
+
+export interface TutorFlightStep extends TutorStepBase {
+  kind: 'flight';
+}
+
+export type TutorStep =
+  | TutorTryStep
+  | TutorPredictStep
+  | TutorObserveStep
+  | TutorEquationStep
+  | TutorGoalStep
+  | TutorFlightStep;
 
 export type FlightMetricKey =
   | 'crashed'
@@ -184,4 +268,6 @@ export interface MissionDefinition {
   flight: FlightScenario;
   manual: ManualSection[];
   quizzes: QuizQuestion[];
+  /** Additive guided lesson graph. Missions without it keep the lab-only flow. */
+  tutor?: readonly TutorStep[];
 }

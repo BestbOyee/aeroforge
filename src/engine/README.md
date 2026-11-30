@@ -4,7 +4,7 @@ Pure TypeScript. No React, no DOM, no PixiJS imports. Everything here must run
 under `vitest` in a node environment and produce identical output for identical
 inputs.
 
-Modules implemented through Step 04 (88 passing tests):
+Modules implemented through roadmap R1 (97 passing tests):
 
 | File                   | Responsibility                                                |
 | ---------------------- | ------------------------------------------------------------- |
@@ -23,6 +23,7 @@ Modules implemented through Step 04 (88 passing tests):
 | `flight/gusts.ts`      | Deterministic vertical-gust model                              |
 | `flight/controlSchedule.ts` | Time-indexed elevator/throttle schedule                  |
 | `levels/`              | Seven missions as data, readiness/flight/quiz graders          |
+| `levels/tutor.ts`      | Additive tutor conditions, callouts, goals and step completion |
 
 The `src/workers/tunnelWorker.ts` adapter owns the worker global; it imports this
 engine but no engine module imports it. That keeps the engine runnable under

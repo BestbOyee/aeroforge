@@ -23,7 +23,7 @@ npm run build      # Next production build (Turbopack)
 ```
 
 Run `npm test`, `npm run typecheck` and `npm run build` before calling a
-structural change done. The suite is currently **88 tests across 17 files**.
+structural change done. The suite is currently **97 tests across 18 files**.
 
 ## Hard architecture rules
 
@@ -49,11 +49,20 @@ structural change done. The suite is currently **88 tests across 17 files**.
 
 ```
 src/
-  app/                       Next App Router shell, metadata, global CSS
+  app/                       Next App Router: / course home, /lab laboratory
   components/
-    TunnelLaboratory.tsx     campaign orchestrator: mission/lab state, solve, layout
-    lab/                     campaign bar, mission panel, control rail,
-                             readiness card, polar plots, formatting helpers
+    HomeScreen.tsx           course home, progress CTA, seven lesson links
+    TunnelLaboratory.tsx     R2 orchestrator: lesson/lab state, solve, shell
+    lab/
+      CourseDrawer.tsx       lessons, progress, badges, Sandbox switch
+      LessonPane.tsx         step progress, tutor copy, prediction, goal meter
+      WorkspaceBar.tsx       Home link, mission context, Lessons/Explorer toggles
+      ExplorerPanel.tsx      slide-over with the full cockpit and telemetry
+      MissionPanel.tsx       brief, presets, prediction
+      ControlRail.tsx        gated controls
+      ReadinessCard.tsx      live target checks and next mission
+      PolarPlots.tsx         CL–α and CL–CD SVGs
+      format.ts / ui.tsx     metrics, control labels, shared section label
     viewport/
       WindTunnelStage.tsx    PixiJS 8 host; RAF loop, handles, worker bridge
   engine/                    pure TS
@@ -68,6 +77,7 @@ src/
       evaluateLab.ts         LabMetrics + readiness checks
       evaluateFlight.ts      flight metrics, verdict, failure diagnosis
       evaluateQuiz.ts        numeric/choice/lab grading
+      tutor.ts               tutor conditions, callouts, goal and step completion
       index.ts               CAMPAIGN, missionById, preset helpers, re-exports
   lib/                       units, formatting, palette, progress storage
   workers/                   tunnel field/streamline worker adapter
@@ -100,7 +110,8 @@ docs/
 
 `MissionDefinition` contains `id`, `slug`, `title`, `eyebrow`, `scenario`,
 `objective`, `unlockedControls`, `defaults`, `presets`, `targets`,
-`neutralPointFraction`, optional `prediction`, `flight`, `manual`, `quizzes`.
+`neutralPointFraction`, optional `prediction`, `flight`, `manual`, `quizzes`
+and optional `tutor`.
 
 - `unlockedControls` is the gating contract for the lab.
 - `presets[].state` is a **partial** `LabState`; merge it over
@@ -123,6 +134,37 @@ docs/
   questions and live-lab targets. Numeric responses are `number`; choice
   responses are the option index; unanswered is `null`.
 
+### Tutor contract (R0/R1, additive)
+
+`MissionDefinition.tutor?: readonly TutorStep[]` carries the guided lesson
+graph. Missions without it keep the existing lab-only flow; Missions 02–07 are
+currently undefined so the UI must handle both cases.
+
+Step kinds:
+
+- `try` — one control-focused prompt with optional `demo` (partial `LabState` for
+  "Show Me") and optional `completeWhen`.
+- `predict` — renders the mission's `prediction` question.
+- `observe` — free exploration with reactive callouts.
+- `equation` — points at `manual[manualSectionIndex].equations[manualEquationIndex]`.
+- `goal` — owns `targets: readonly ReadinessTarget[]` plus optional `demo`.
+- `flight` — hands off to the Flight Test view.
+
+`TutorCondition` is a serializable `{ metric, comparator, value }` comparison
+over `LabMetrics`, or an `all`/`any` composition. `TutorCallout` adds a `tone`
+and plain-English `text`. Use the helpers in `src/engine/levels/tutor.ts`:
+`evaluateTutorCondition`, `activeTutorCallouts`, `tutorStepTargets`,
+`tutorStepChecks`, `tutorStepComplete`. Do not reimplement thresholds in React.
+
+Quiz types now also accept optional `hints?: readonly string[]` and
+`solution?: string`; the original `hint`/`explanation` remains the first
+fallback. Mission 01
+authors all three quiz hint sets as the reference.
+
+Mission 01 has a six-step script (`tilt → predict → observe → equation → goal →
+flight`). Its goal targets reuse the mission's `ROTATION_TARGETS`, so readiness
+and tutor completion cannot drift.
+
 ### Progress
 
 `src/lib/progress.ts` persists under `aeroforge.track01.progress.v1`:
@@ -135,27 +177,71 @@ Only `markLabCleared` exists today. Flight pass and quiz mastery are represented
 in the record but still need write helpers when those modes ship. Sandbox
 sessions are intentionally **not** recorded.
 
-## Current UI state
+## Current UI state (R2 shell + home polish)
 
-- `TunnelLaboratory.tsx` is the campaign shell. It owns the selected mission,
-  `LabState`, sandbox, preset/prediction selection, layer toggles and the
-  Pixi reset signal.
-- `CampaignBar` renders the seven mission chips, the mode switch and the
-  Sandbox/Unlock All toggle. Flight and Manual tabs are disabled placeholders
-  labelled P3/P4.
-- `MissionPanel` renders the brief, readiness progress, presets and the
-  intuition prediction.
-- `ControlRail` renders all six controls, gated by `unlockedControls`. Locked
-  rows name the mission that unlocks them.
-- `ReadinessCard` renders per-target actual vs required from `evaluateLab` and
-  the next-mission button.
-- `PolarPlots` renders CL–α and CL–CD SVGs from `sweepPolar` with the current
-  point marked.
+- `/` renders `HomeScreen`: a calm course intro, a Continue/Start CTA based on
+  `loadProgress`, and seven lesson links to `/lab?mission=N`. The header opens
+  the current next lesson, not a bare lab. `/lab` renders `TunnelLaboratory`;
+  it reads `?mission=` once on mount and accepts only integer ids 1–7.
+- `TunnelLaboratory.tsx` is the orchestrator. It owns the selected mission,
+  `LabState`, full `TrackProgress`, sandbox, preset/prediction selection, step
+  index, layer toggles, desktop/mobile drawer state, Explorer state, Escape and
+  scroll-lock behavior, and the Pixi reset signal. The course drawer starts
+  closed so the first view is the lesson and tunnel.
+- `WorkspaceBar` is the top strip: an explicit Home link, mission context,
+  Lessons toggle and Explorer toggle. There is no Flight/Manual mode switch;
+  those views stay absent until R6/R7 rather than appearing as disabled tabs.
+  On narrow screens the lesson title is hidden to keep the three controls
+  readable; the lesson pane already names the mission.
+- `CourseDrawer` is the left course list: lesson rows, lab-clear checks, step
+  pips for the active lesson, Flight/Quiz badges, overall progress and the
+  Sandbox switch. Closed by default. It is static at 1280px and above; below
+  that it opens as a fixed overlay so a 1024px laptop keeps the full stage.
+- `LessonPane` is the centre-left lesson column (`lg:w-[390px]`): `Step n of m`,
+  progress bar, tutor title/body, prediction choices, KaTeX equation reveal,
+  goal meter and Back/Explorer/Next/Review. It intentionally has no scenario
+  box, focus-control chips or footer note; type is normal small text rather
+  than micro mono labels. It falls back to a single `goal` step built from
+  `mission.objective`/`mission.targets` for Missions 02–07 until R5 authors
+  their tutor graphs.
+- `ExplorerPanel` is the slide-over cockpit: `MissionPanel`, `ReadinessCard`,
+  `ControlRail`, `PolarPlots`, layer toggles, live-model stats, solver telemetry,
+  direct-manipulation notes and model scope. The main stage keeps only the
+  viewport, a four-stat row and a compact live-airflow label.
+- `MissionPanel` renders the brief, readiness progress, presets and intuition
+  prediction; `ControlRail` gates all six controls by `unlockedControls` and
+  names the unlocking mission on locked rows; `ReadinessCard` renders target
+  actual vs required from `evaluateLab` plus the next-mission button.
 - `WindTunnelStage` accepts optional `alphaEnabled`, `cgEnabled`, `flapEnabled`;
   locked handles are inert. It owns zoom/pan, the field worker, particles and
-  the α/CG/flap handles.
+  the α/CG/flap handles. Its HUD is only a small pressure legend and the zoom
+  controls; FPS/WebGL/DPR/solver badges, corner brackets and long drag hints
+  were removed, and it no longer re-renders on a telemetry timer.
 - Flight Test, Black Box, Field Manual and quizzes have **no UI yet**. The
   engine data and graders for them are complete.
+- Mission 01 tutor copy, prediction, equation and goal meter are rendered now;
+  **Show Me, reactive callouts and completion gating are still R3**.
+- Visual verification (2026-11-29): headless Chrome plus CDP mobile emulation
+  checked `/` and `/lab` at 1366×768, 1280×768, 1024×768 and 390×844. All
+  reported `scrollWidth === innerWidth` with no overflowing elements. The open
+  drawer was also checked at 1024 (overlay), 1280 (static) and 390 (sheet),
+  plus Explorer at 1366. Re-run this when changing shell breakpoints.
+
+## Copy style
+
+- Write for a student with **zero aerospace background**. Explain the effect
+  before naming the engineering term.
+- Use the plain control names from `controlLabel`: Wing Tilt (Angle of Attack),
+  Airspeed, Wing Shape, Flap Angle, Flying Altitude, Balance Point (CG).
+- Prefer “stall point”, “airflow breaks away” and “low-pressure patch” over
+  unexplained “separation”, “alpha” or “dynamic pressure”. Introduce a symbol
+  in words before showing its equation.
+- Keep tutor step bodies to one or two short sentences. Callouts should say what
+  the student is seeing and why it matters.
+- Do not expose internal milestone labels (R3/R6), storage keys or “still being
+  authored” language in learner-facing UI. Use “coming soon” or “not open yet”.
+- Mission 01 is the reference voice; match its tone when authoring Missions
+  02–07.
 
 ## Numeric and UI gotchas
 
@@ -203,9 +289,17 @@ status claims in either file stale.
 ## Current phase
 
 - Phases 1 and 2 (engine + campaign data + lab shell) are implemented.
-- Phase 2 is visually incomplete: NP/CG viewport warnings, the pressure legend
-  and the mission micro-task banner are still open, and the layout has not been
-  browser-verified at desktop and mobile widths.
+- Phase 2 is still visually incomplete: NP/CG viewport warnings and the
+  mission micro-task banner remain in R4. A compact pressure legend now exists.
+- A post-R2 home/shell polish pass added `/` and `/lab`, deep links, a
+  closed-by-default course drawer and a trimmed viewport HUD. The engine and all
+  97 tests are unchanged.
 - The adopted v2 plan replaces the remaining Phase 2–5 UI assumptions with a
   guided Khan-style tutor flow. See "Guiding plan v2" and "Execution roadmap v2"
   in `docs/architecture.md`.
+- **Roadmap v2:** R0 (contract audit), R1 (tutor data + Mission 01 script +
+  tests) and R2 (calm course drawer, lesson pane and Explorer shell) are
+  complete. The suite is 97 tests across 18 files. R3 — completion gating, Show
+  Me and reactive callouts for the Mission 01 slice — is next. The R2 layout was
+  browser-verified at 1366×768, 1280×768, 1024×768 and 390×844 with no
+  horizontal overflow.

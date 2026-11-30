@@ -44,3 +44,4 @@ export * from './aircraft';
 export * from './evaluateLab';
 export * from './evaluateFlight';
 export * from './evaluateQuiz';
+export * from './tutor';
